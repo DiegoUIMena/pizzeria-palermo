@@ -160,7 +160,7 @@ export default function FloatingOrderTracker() {
     const q = query(
       collection(db, 'orders'),
       where('userId', '==', user.id),
-      where('estado', 'in', ['Pago Pendiente', 'Pendiente', 'En preparación', 'En camino', 'Pedido Listo'])
+      where('estado', 'in', ['Pendiente', 'En preparación', 'En camino', 'Pedido Listo'])
     )
 
     const unsubscribe = onSnapshot(q, (snapshot) => {

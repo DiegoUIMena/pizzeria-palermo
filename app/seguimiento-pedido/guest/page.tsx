@@ -440,7 +440,7 @@ function SeguimientoPedidoGuestContent() {
                       <div className='space-y-5'>
                         <div className='flex flex-wrap items-end justify-between gap-3'>
                           <div>
-                            <p className='text-xs uppercase tracking-wider text-gray-500'>Pedido #{activeOrder.orderNumber}</p>
+                            <p className='text-xs uppercase tracking-wider text-gray-500'>Pedido {activeOrder.orderNumber}</p>
                             <p className='text-lg font-extrabold text-pink-700'>{activeOrder.estado}</p>
                           </div>
                           <p className='text-sm text-gray-600'>Total ${activeOrder.total?.toLocaleString()}</p>

@@ -21,6 +21,7 @@ import { useBusinessHours } from "@/hooks/useBusinessHours"
 import PizzaConfigModal from "./PizzaConfigModal"
 import InventoryErrorModal from "./InventoryErrorModal"
 import { functions, db } from "@/lib/firebase"
+import { MercadoPagoBrick } from "./MercadoPagoBrick"
 import { httpsCallable } from "firebase/functions"
 import { collection, getDocs, query, where, doc, updateDoc, serverTimestamp } from "firebase/firestore"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -61,8 +62,15 @@ const Cart = ({ onClose }: CartProps) => {
   const [phoneInput, setPhoneInput] = useState("")
   const [isSavingPhone, setIsSavingPhone] = useState(false)
   const [isDelivery, setIsDelivery] = useState<boolean | null>(null) // null = no seleccionado
-  const [currentView, setCurrentView] = useState<"cart" | "address" | "payment" | "confirmation" | "phone-registration">("cart")
-  const [paymentMethod, setPaymentMethod] = useState("webpay")
+  const [currentView, setCurrentView] = useState<"cart" | "address" | "payment" | "mercadopago" | "confirmation" | "phone-registration">("cart")
+  const [paymentMethod, setPaymentMethod] = useState("mercadopago")
+  const [mpPendingOrder, setMpPendingOrder] = useState<{
+    id: string
+    orderNumber: number
+    amount: number
+    guestAccessToken?: string
+  } | null>(null)
+  const [mpPaymentError, setMpPaymentError] = useState<string | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
   const [isRedirectingToWebpay, setIsRedirectingToWebpay] = useState(false)
   const [redirectingProvider, setRedirectingProvider] = useState<'webpay' | 'khipu' | null>(null)
@@ -1116,7 +1124,7 @@ const Cart = ({ onClose }: CartProps) => {
         },
         tipoEntrega: isDelivery ? "Delivery" as const : "Retiro" as const,
         metodoPago: paymentMethod === "efectivo" ? "Efectivo" as const :
-          paymentMethod === "webpay" ? "Webpay Plus" as const : "Transferencia" as const,
+          paymentMethod === "mercadopago" ? "Mercado Pago" as const : "Transferencia" as const,
         isKhipu: IS_KHIPU_ENABLED
       }
 
@@ -1312,87 +1320,29 @@ const Cart = ({ onClose }: CartProps) => {
         updateUser({ lastDeliveryAddress } as any).catch(() => {})
       }
 
-      // Si el método de pago es Webpay, iniciar transacción
-      if (paymentMethod === "webpay") {
-        try {
-          console.log('🔵 Iniciando proceso de pago Webpay...')
-          console.log('🔵 Order ID:', result.id)
-          console.log('🔵 Total Final:', totalFinal)
-
-          // Construir la URL de retorno
-          const returnUrl = `${window.location.origin}/pago/webpay-return`
-          console.log('🔵 Return URL:', returnUrl)
-
-          // Llamar a la Cloud Function para iniciar transacción Webpay
-          console.log('🔵 Llamando a initWebpayTransaction...')
-          const initWebpayFunction = httpsCallable(functions, "initWebpayTransaction")
-          const guestWebpayToken = !isAuthenticated ? result.guestAccessToken : undefined
-
-          if (!isAuthenticated && !guestWebpayToken) {
-            throw new Error("No se pudo generar token seguro para pago invitado")
-          }
-
-          const webpayResponse = await initWebpayFunction({
-            orderId: result.id,
-            returnUrl,
-            guestAccessToken: guestWebpayToken
-          })
-
-          console.log('🔵 Respuesta de initWebpayTransaction:', webpayResponse)
-          const webpayData = webpayResponse.data as any
-          console.log('🔵 Webpay data:', webpayData)
-
-          if (webpayData.success && webpayData.url && webpayData.token) {
-            console.log('🔵 Transacción iniciada exitosamente')
-            console.log('🔵 Token:', webpayData.token)
-            console.log('🔵 URL:', webpayData.url)
-
-            // Guardar información antes de redireccionar
-            localStorage.setItem('pendingOrderId', result.id)
-            localStorage.setItem('pendingOrderNumber', result.orderNumber.toString())
-
-            // Guardar datos de seguimiento de invitado si corresponde
-            if (!isAuthenticated) {
-              localStorage.setItem(
-                "guestTrackingData",
-                JSON.stringify({
-                  email: guestEmail.trim(),
-                  phone: guestPhone.trim(),
-                })
-              )
-            }
-
-            console.log('🔵 Redireccionando a Webpay...')
-            // Redireccionar a Webpay
-            window.location.href = `${webpayData.url}?token_ws=${webpayData.token}`
-            return
-          } else {
-            console.error('🔴 Error: Respuesta de Webpay incompleta:', webpayData)
-            throw new Error('No se pudo iniciar la transacción con Webpay')
-          }
-        } catch (webpayError: any) {
-          console.error('🔴 Error iniciando Webpay:', webpayError)
-          console.error('🔴 Error completo:', JSON.stringify(webpayError, null, 2))
-          console.error('🔴 Error message:', webpayError.message)
-          console.error('🔴 Error code:', webpayError.code)
-
-          setIsRedirectingToWebpay(false)
-          setRedirectingProvider(null)
-
-          // Mostrar mensaje de error más detallado
-          const errorMessage = webpayError.message ||
-            webpayError.code ||
-            "No se pudo iniciar el pago. El pedido fue creado pero debes contactarnos para completar el pago."
-
+      // Si el método de pago es Mercado Pago (Checkout Bricks), abrir el formulario embebido en el carrito
+      if (paymentMethod === "mercadopago") {
+        const guestToken = !isAuthenticated ? result.guestAccessToken : undefined
+        if (!isAuthenticated && !guestToken) {
           toast({
-            title: "Error con Webpay",
-            description: errorMessage,
+            title: "Error de sesión de pago",
+            description: "No se pudo generar el token seguro para pago como invitado.",
             variant: "destructive",
-            duration: 10000, // 10 segundos para que el usuario pueda leer
           })
           setIsProcessing(false)
           return
         }
+
+        setMpPendingOrder({
+          id: result.id,
+          orderNumber: result.orderNumber,
+          amount: totalFinal,
+          guestAccessToken: guestToken,
+        })
+        setMpPaymentError(null)
+        setIsProcessing(false)
+        setCurrentView("mercadopago")
+        return
       } else if (paymentMethod === "transferencia" && IS_KHIPU_ENABLED) {
         try {
           console.log('🔵 Iniciando proceso de pago Khipu...')
@@ -1754,6 +1704,17 @@ const Cart = ({ onClose }: CartProps) => {
     }
   }
 
+  // Al mostrar confirmación, limpiar y replegar el carrito automáticamente en 4 segundos
+  useEffect(() => {
+    if (currentView !== "confirmation") return
+    const timer = setTimeout(() => {
+      clearCart()
+      setCurrentView("cart")
+      onClose?.()
+    }, 4000)
+    return () => clearTimeout(timer)
+  }, [currentView, clearCart, onClose])
+
   if (!isMounted) {
     return null
   }
@@ -1762,7 +1723,7 @@ const Cart = ({ onClose }: CartProps) => {
   if (currentView === "confirmation") {
     return (
       <div className="flex-1 w-full h-full min-h-0 flex flex-col bg-white overflow-y-auto">
-        <div className="flex-1 p-6 text-center">
+        <div className="flex-1 p-6 flex flex-col items-center justify-center text-center">
           {/* Icono de confirmación grande y animado */}
           <div className="flex justify-center mb-6">
             <div className="bg-green-100 p-6 rounded-full shadow-lg animate-pulse">
@@ -1772,63 +1733,18 @@ const Cart = ({ onClose }: CartProps) => {
 
           <h2 className="text-2xl font-bold text-green-600 mb-6">¡Pedido Confirmado!</h2>
 
-          {/* Número de pedido destacado */}
-          <div className="bg-pink-50 py-6 px-6 rounded-lg border-2 border-pink-300 mb-6 shadow-md">
+          {/* Número de pedido destacado (consistente con Admin e Historial) */}
+          <div className="bg-pink-50 py-6 px-8 rounded-lg border-2 border-pink-300 shadow-md w-full max-w-xs">
             <h3 className="text-sm uppercase tracking-wider font-medium text-gray-600 mb-3">Número de Pedido</h3>
-            <div className="text-5xl font-extrabold text-pink-600">#{orderNumber}</div>
+            <div className="text-5xl font-extrabold text-pink-600">{orderNumber}</div>
           </div>
-
-          {/* Instrucciones para seguimiento */}
-          <div className="bg-blue-50 p-4 rounded-lg border border-blue-200 mb-4">
-            <h3 className="font-medium text-gray-800 mb-2 flex items-center justify-center">
-              <ArrowRightCircle className="h-5 w-5 text-blue-600 mr-2" />
-              Seguimiento de Pedido
-            </h3>
-            {isAuthenticated ? (
-              <p className="text-gray-700">
-                Sigue el estado de tu pedido en la sección de
-                <Link href="/pedidos" className="font-bold text-blue-600 hover:underline mx-1">
-                  "Mis Pedidos"
-                </Link>
-              </p>
-            ) : (
-              <div className="space-y-2">
-                <p className="text-gray-700">
-                  Como invitado, puedes seguir el estado de este pedido desde aquí:
-                </p>
-                <Link href={guestTrackingUrl || "/seguimiento-pedido/guest"} className="inline-block font-bold text-blue-600 hover:underline">
-                  Ver seguimiento de mi pedido
-                </Link>
-              </div>
-            )}
-          </div>
-
-          <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 mb-4">
-            <h3 className="font-medium text-gray-800 mb-2">Tiempo Estimado</h3>
-            <p className="text-xl font-bold text-pink-600">{estimatedTime}</p>
-          </div>
-
-          <div className="bg-blue-50 p-4 rounded-lg border border-blue-200 mb-4">
-            <h3 className="font-medium text-gray-800 mb-2">Total Pagado</h3>
-            <p className="text-xl font-bold text-blue-600">${confirmedTotal.toLocaleString()}</p>
-          </div>
-
-          {isDelivery && deliveryInfo.zone && (
-            <div className="bg-blue-50 p-4 rounded-lg border border-blue-200 mb-4">
-              <h3 className="font-medium text-gray-800 mb-2">Información de Delivery</h3>
-              <p className="text-sm text-gray-600">Zona: {deliveryInfo.zone.nombre}</p>
-              <p className="text-sm text-gray-600">Costo: ${deliveryInfo.tarifa.toLocaleString()}</p>
-            </div>
-          )}
-
-          <p className="text-xs text-gray-500 mt-4 mb-4">El carrito se limpiará automáticamente en 10 segundos...</p>
         </div>
       </div>
     )
   }
 
   // Si no estamos en la vista de confirmación y el carrito está vacío
-  if (items.length === 0) {
+  if (items.length === 0 && currentView !== "mercadopago") {
     return (
       <div className="flex-1 w-full h-full min-h-0 flex flex-col bg-white">
         <div className="p-4 border-b border-gray-200 bg-gray-50 flex items-center justify-between flex-shrink-0">
@@ -2275,6 +2191,127 @@ const Cart = ({ onClose }: CartProps) => {
   }
 
   // Vista de pago
+  if (currentView === "mercadopago" && mpPendingOrder) {
+    const payerEmail = isAuthenticated ? (user?.email || "") : guestEmail.trim()
+
+    const handleMercadoPagoBrickSubmit = async (formData: {
+      token: string
+      paymentMethodId: string
+      paymentType?: string
+      issuerId?: string | number
+      installments?: number
+      payer: {
+        email: string
+        identification?: {
+          type?: string
+          number?: string
+        }
+      }
+    }) => {
+      setMpPaymentError(null)
+      try {
+        const processMpFn = httpsCallable(functions, "processMercadoPagoPayment")
+        const response = await processMpFn({
+          orderId: mpPendingOrder.id,
+          token: formData.token,
+          paymentMethodId: formData.paymentMethodId,
+          paymentType: formData.paymentType,
+          issuerId: formData.issuerId,
+          installments: formData.installments,
+          payer: formData.payer,
+          guestAccessToken: mpPendingOrder.guestAccessToken,
+        })
+
+        const data = response.data as any
+
+        if (data?.success && (data.status === "approved" || data.status === "in_process" || data.status === "pending")) {
+          if (!isAuthenticated) {
+            localStorage.setItem(
+              "guestTrackingData",
+              JSON.stringify({
+                email: guestEmail.trim(),
+                phone: guestPhone.trim(),
+              })
+            )
+          }
+
+          localStorage.setItem("lastOrderId", mpPendingOrder.id)
+          localStorage.setItem("lastOrderNumber", String(mpPendingOrder.orderNumber))
+          setOrderNumber(String(data.orderNumber || mpPendingOrder.orderNumber))
+
+          toast({
+            title: data.status === "approved" ? "¡Pago aprobado!" : "Pago en proceso",
+            description:
+              data.status === "approved"
+                ? `Tu pedido ${data.orderNumber || mpPendingOrder.orderNumber} fue confirmado con éxito.`
+                : data.message || "Estamos validando tu pago. Te avisaremos en breve.",
+          })
+
+          clearCart()
+          setMpPendingOrder(null)
+          setCurrentView("confirmation")
+          return
+        }
+
+        const errMsg = data?.message || "Tu pago fue rechazado. Puedes intentar con otra tarjeta."
+        setMpPaymentError(errMsg)
+        toast({
+          title: "Pago rechazado",
+          description: errMsg,
+          variant: "destructive",
+        })
+      } catch (err: any) {
+        const errMsg = err?.message || "No se pudo procesar el pago. Intenta nuevamente."
+        setMpPaymentError(errMsg)
+        toast({
+          title: "Error al procesar pago",
+          description: errMsg,
+          variant: "destructive",
+        })
+      }
+    }
+
+    return (
+      <div className="flex-1 w-full h-full min-h-0 flex flex-col bg-white relative">
+        <div className="p-4 border-b border-gray-200 bg-gray-50 flex-shrink-0">
+          <div className="flex items-center">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                setMpPaymentError(null)
+                setCurrentView("payment")
+              }}
+              className="mr-2 hover:bg-gray-200"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+            <div>
+              <h2 className="text-lg font-bold text-gray-800">Pago con Tarjeta</h2>
+              <p className="text-xs text-gray-500">Pedido {mpPendingOrder.orderNumber}</p>
+            </div>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div className="bg-gray-50 p-3.5 rounded-lg border border-gray-200 flex justify-between items-center">
+            <span className="text-sm font-medium text-gray-700">Total a pagar:</span>
+            <span className="text-lg font-extrabold text-pink-600">
+              ${mpPendingOrder.amount.toLocaleString("es-CL")}
+            </span>
+          </div>
+
+          <MercadoPagoBrick
+            amount={mpPendingOrder.amount}
+            payerEmail={payerEmail}
+            orderNumber={mpPendingOrder.orderNumber}
+            onSubmitPayment={handleMercadoPagoBrickSubmit}
+            errorMessage={mpPaymentError}
+          />
+        </div>
+      </div>
+    )
+  }
+
   if (currentView === "payment") {
     return (
       <div className="flex-1 w-full h-full min-h-0 flex flex-col bg-white relative">
@@ -2444,16 +2481,16 @@ const Cart = ({ onClose }: CartProps) => {
               <>
                 <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod} className="space-y-3">
                   <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="webpay" id="webpay" />
+                    <RadioGroupItem value="mercadopago" id="mercadopago" />
                     <Label
-                      htmlFor="webpay"
+                      htmlFor="mercadopago"
                       className="flex items-center cursor-pointer flex-1 p-3 border border-gray-200 rounded-lg hover:bg-gray-50"
                     >
                       <CreditCard className="h-4 w-4 text-pink-600 mr-3" />
                       <div>
-                        <div className="font-medium text-gray-800">Webpay Plus</div>
+                        <div className="font-medium text-gray-800">Tarjeta de Débito / Crédito</div>
                         <div className="text-xs text-gray-500">
-                          {isAuthenticated ? "Tarjeta de crédito o débito" : "Tarjeta de crédito o débito (modo invitado seguro)"}
+                          {isAuthenticated ? "Pago seguro con Mercado Pago sin salir del carrito" : "Pago seguro con Mercado Pago (modo invitado)"}
                         </div>
                       </div>
                     </Label>

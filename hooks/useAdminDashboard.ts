@@ -207,7 +207,7 @@ export function useAdminDashboard(): UseAdminDashboardReturn {
       const docId = o.id as string | undefined
       const isNuevo = !!(docId && nuevosPendientesIdsRef.current.has(docId))
       return {
-        id: `#${o.orderNumber}`,
+        id: `${o.orderNumber}`,
         cliente: typeof o.cliente === 'object' ? (o.cliente?.nombre || 'Cliente') : (o.cliente as any) || 'Cliente',
         total: o.total,
         estado: o.estado,

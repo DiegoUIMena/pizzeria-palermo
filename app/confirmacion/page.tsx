@@ -42,7 +42,7 @@ export default function ConfirmacionPage() {
           <Card className="border-gray-200 mb-8">
             <CardHeader className="bg-gray-50 border-b border-gray-200">
               <CardTitle className="text-xl text-gray-800">Detalles del Pedido</CardTitle>
-              <CardDescription className="text-gray-600">Información de tu pedido #{orderNumber}</CardDescription>
+              <CardDescription className="text-gray-600">Información de tu pedido {orderNumber}</CardDescription>
             </CardHeader>
             <CardContent className="py-6">
               <div className="space-y-4">

@@ -24,6 +24,7 @@ import {
   Clock,
   Package,
   Truck,
+  Store,
   CheckCircle,
   Search,
   Filter,
@@ -463,7 +464,7 @@ export default function AdminPedidos() {
       await actualizarEstado(pedidoACancelar.documentId, "Cancelado");
       toast({
         title: "Pedido cancelado",
-        description: `El pedido ${pedidoACancelar.id.startsWith('#') ? pedidoACancelar.id : `#${pedidoACancelar.id}`} ha sido cancelado.`,
+        description: `El pedido ${pedidoACancelar.id.replace('#', '')} ha sido cancelado.`,
       });
       setPedidoACancelar(null);
     } catch (error: any) {
@@ -783,7 +784,7 @@ export default function AdminPedidos() {
         }
 
         const mensaje = [
-          `🔢 Pedido #${numeroPedido}`,
+          `🔢 Pedido ${numeroPedido}`,
           `📞 ${telefonoCliente}`,
           `🏠 ${direccionEntrega}`,
           `📌 ${referenciaDomicilio}`,
@@ -1050,13 +1051,17 @@ export default function AdminPedidos() {
     return () => {}
   }, [])
 
-  // Los pedidos ya vienen filtrados por estado desde el listener
-  // Aquí solo filtramos por búsqueda de texto
-  const pedidosFiltrados = pedidos.filter(p =>
-    busqueda === '' || 
-    p.id.toLowerCase().includes(busqueda.toLowerCase()) ||
-    (p.cliente && p.cliente.nombre && p.cliente.nombre.toLowerCase().includes(busqueda.toLowerCase()))
-  )
+  // Filtrar pedidos: nunca mostrar en el panel admin pedidos online con pago pendiente o rechazado
+  const pedidosFiltrados = pedidos.filter(p => {
+    if (p.estado === 'Pago Pendiente' || p.estado === 'Pago Rechazado') {
+      return false
+    }
+    return (
+      busqueda === '' ||
+      p.id.toLowerCase().includes(busqueda.toLowerCase()) ||
+      (p.cliente && p.cliente.nombre && p.cliente.nombre.toLowerCase().includes(busqueda.toLowerCase()))
+    )
+  })
 
   if (isLoading) return <div className="min-h-screen bg-gray-50 dark:bg-gray-900"><p className="p-8 text-center dark:text-white">Cargando pedidos...</p></div>
 
@@ -1315,8 +1320,8 @@ export default function AdminPedidos() {
                     </div>
                   </div>
 
-                  {/* Columna 2 Header: CLIENTE #ID + Insignia Retiro/Delivery */}
-                  <div className="flex items-center md:justify-center gap-3">
+                  {/* Columna 2 Header: Nombre Cliente alineado a izquierda + Insignia Retiro/Delivery */}
+                  <div className="flex items-center justify-start gap-3">
                     <span 
                       className="font-arial-narrow text-2xl md:text-3xl lg:text-4xl text-pink-500 uppercase tracking-tighter"
                       style={{
@@ -1335,18 +1340,37 @@ export default function AdminPedidos() {
                           nombre !== 'No especificado' && 
                           nombre !== 'Venta Caja (Presencial)'
                         )
-                        const textoNombre = esValido ? nombre!.trim().toUpperCase() : 'CLIENTE'
-                        const idFormateado = pedido.id.startsWith('#') ? pedido.id : `#${pedido.id}`
-                        return `${textoNombre} ${idFormateado}`
+                        return esValido ? nombre!.trim().toUpperCase() : 'CLIENTE'
                       })()}
                     </span>
-                    <span className="px-4 md:px-5 py-1 md:py-1.5 rounded-full text-sm md:text-base font-extrabold bg-white text-gray-900 border border-gray-300 dark:border-gray-500 shadow-md tracking-wide">
-                      {(pedido.tipoEntrega === 'Delivery' || Number(pedido.valorDelivery || 0) > 0) ? 'Delivery' : 'Retiro'}
-                    </span>
+                    {(pedido.tipoEntrega === 'Delivery' || Number(pedido.valorDelivery || 0) > 0) ? (
+                      <Truck
+                        className="w-7 h-7 md:w-8 md:h-8 lg:w-9 lg:h-9 text-pink-500 shrink-0"
+                        strokeWidth={2.2}
+                        aria-label="Delivery"
+                      />
+                    ) : (
+                      <Store
+                        className="w-7 h-7 md:w-8 md:h-8 lg:w-9 lg:h-9 text-gray-700 dark:text-gray-200 shrink-0"
+                        strokeWidth={2.2}
+                        aria-label="Retiro en local"
+                      />
+                    )}
                   </div>
 
-                  {/* Columna 3 Header: Acción Aceptar (solo si está pendiente) */}
-                  <div className="flex justify-start md:justify-end items-center gap-2 pr-8 md:pr-10">
+                  {/* Columna 3 Header: Número de pedido alineado a izquierda + Acción Aceptar */}
+                  <div className="flex items-center justify-between gap-2 pr-8 md:pr-10">
+                    <span
+                      className="font-arial-narrow text-2xl md:text-3xl lg:text-4xl text-pink-500 uppercase tracking-tighter"
+                      style={{
+                        fontFamily: "'Arial Narrow', 'Arial-Narrow', 'Roboto Condensed', 'Archivo Narrow', sans-serif",
+                        fontStretch: 'condensed',
+                        fontWeight: 700,
+                        letterSpacing: '-0.02em'
+                      }}
+                    >
+                      {pedido.id.replace('#', '')}
+                    </span>
                     {pedido.estado === "Pendiente" && (
                       <Button 
                         disabled={botonesEnProceso.has(pedido.documentId)}
@@ -1855,7 +1879,7 @@ export default function AdminPedidos() {
                     : 'CLIENTE'
                   return (
                     <>
-                      <div className="comanda-order-number">#{orderNum}</div>
+                      <div className="comanda-order-number">{orderNum}</div>
                       <div className="comanda-client-name">{nombre}</div>
                     </>
                   )
@@ -2071,7 +2095,7 @@ export default function AdminPedidos() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-red-600 dark:text-red-400">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              ¿Cancelar pedido {pedidoACancelar?.id.startsWith('#') ? pedidoACancelar?.id : `#${pedidoACancelar?.id}`}?
+              ¿Cancelar pedido {pedidoACancelar?.id.replace('#', '')}?
             </DialogTitle>
             <DialogDescription className="text-sm text-gray-600 dark:text-gray-300 pt-2">
               ¿Estás seguro de que deseas cancelar este pedido de{" "}

@@ -559,7 +559,7 @@ export default function DeliveryReportTab({ orders }: DeliveryReportTabProps) {
                         className="hover:bg-gray-50/70 dark:hover:bg-gray-900/40 transition-colors"
                       >
                         <td className="py-3 px-4 font-mono font-bold text-gray-900 dark:text-white">
-                          #{order.orderNumber || (order.id ? String(order.id).slice(-6).toUpperCase() : idx + 1)}
+                          {order.orderNumber || (order.id ? String(order.id).slice(-6).toUpperCase() : idx + 1)}
                         </td>
                         <td className="py-3 px-4 text-gray-500 whitespace-nowrap">
                           {formattedDate}

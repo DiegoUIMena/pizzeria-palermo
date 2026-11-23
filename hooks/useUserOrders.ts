@@ -72,7 +72,7 @@ export const useFormattedOrders = (userId: string | undefined) => {
     }
     
     return {
-      id: `#${order.orderNumber}`,
+      id: `${order.orderNumber}`,
       documentId: order.id,
       date: new Date(order.timestamps.created).toLocaleDateString('es-CL', {
         day: 'numeric',

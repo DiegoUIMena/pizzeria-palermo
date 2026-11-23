@@ -138,7 +138,7 @@ export default function ComandaModal({ open, onOpenChange, pedido }: ComandaModa
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Comanda #${orderNum}</title>
+          <title>Comanda ${orderNum}</title>
           ${printStyles}
         </head>
         <body>
@@ -195,7 +195,7 @@ export default function ComandaModal({ open, onOpenChange, pedido }: ComandaModa
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Printer className="w-5 h-5 text-gray-700 dark:text-gray-300" />
-            Comanda de Pedido #{orderNum}
+            Comanda de Pedido {orderNum}
           </DialogTitle>
         </DialogHeader>
 
@@ -252,7 +252,7 @@ export default function ComandaModal({ open, onOpenChange, pedido }: ComandaModa
               <img src="/iconos/logo_negro.png" alt="Palermo Pizzas" className="comanda-logo" />
               <br />
               <div className="comanda-order-number">
-                #{orderNum}
+                {orderNum}
               </div>
               <div className="comanda-client-name">
                 {nombreCliente}

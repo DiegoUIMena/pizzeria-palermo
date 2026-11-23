@@ -267,7 +267,7 @@ export const useFormattedAdminOrders = (estadoFiltro?: string) => {
     if (clienteFormatted.telefono === '') clienteFormatted.telefono = 'No disponible';
     
     return {
-      id: `#${order.orderNumber}`,
+      id: `${order.orderNumber}`,
       documentId: order.id!, // ID real del documento en Firestore
       paymentStatus: order.paymentStatus || null,
       webpay: order.webpay || null,

@@ -565,7 +565,7 @@ export default function RepartidoresPlanillaModal({
       .map((item) => {
         return `
           <tr>
-            <td style="padding: 7px 8px; border-bottom: 1px solid #e5e7eb; font-family: monospace; font-weight: bold; font-size: 11px;">#${item.orderNumber || item.id}</td>
+            <td style="padding: 7px 8px; border-bottom: 1px solid #e5e7eb; font-family: monospace; font-weight: bold; font-size: 11px;">${item.orderNumber || item.id}</td>
             <td style="padding: 7px 8px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; font-size: 11px; color: #4b5563;">${item.fechaHora}</td>
             <td style="padding: 7px 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px;">
               <strong style="color: #111827;">${item.cliente}</strong><br>
@@ -1154,7 +1154,7 @@ export default function RepartidoresPlanillaModal({
                                       className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40 transition-colors"
                                     >
                                       <td className="py-2.5 px-2 font-bold font-mono text-gray-900 dark:text-white">
-                                        #{pedido.orderNumber || pedido.id}
+                                        {pedido.orderNumber || pedido.id}
                                       </td>
                                       <td className="py-2.5 px-2 text-gray-600 dark:text-gray-400 whitespace-nowrap">
                                         {fechaStr}

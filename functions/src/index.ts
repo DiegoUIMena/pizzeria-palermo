@@ -60,6 +60,10 @@ import {addPointsToUser} from "./utils/points-system";
 import { OrderProcessingService } from "./services/order.service";
 import { WebpayProvider } from "./services/payment/webpay-provider";
 import { KhipuProvider } from "./services/payment/khipu-provider";
+import {
+  MercadoPagoProvider,
+  getMercadoPagoErrorMessage,
+} from "./services/payment/mercadopago-provider";
 
 
 const GUEST_WEBPAY_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutos para validar vouchers
@@ -82,6 +86,11 @@ const RATE_LIMIT_CONFIG = {
     windowMs: 10 * 60 * 1000,
     maxRequests: 8,
     blockMs: 20 * 60 * 1000,
+  },
+  processMercadoPagoPayment: {
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 10,
+    blockMs: 15 * 60 * 1000,
   },
 } as const;
 
@@ -617,9 +626,12 @@ export const createOrder = onCall(async (request) => {
         }
       }
 
-      // 7. Determinar el estado inicial según el método de pago (Webpay y Khipu son pasarelas en línea)
-      const isOnlinePayment = ((orderData as any).orderChannel !== "POS") && (orderData.metodoPago === "Webpay Plus" || 
-        (orderData.metodoPago === "Transferencia" && orderData.isKhipu === true));
+      // 7. Determinar el estado inicial según el método de pago (Mercado Pago, Webpay y Khipu son pasarelas en línea)
+      const isOnlinePayment = ((orderData as any).orderChannel !== "POS") && (
+        orderData.metodoPago === "Mercado Pago" ||
+        orderData.metodoPago === "Webpay Plus" ||
+        (orderData.metodoPago === "Transferencia" && orderData.isKhipu === true)
+      );
 
       const initialEstado = isOnlinePayment 
         ? "Pago Pendiente" 
@@ -3150,6 +3162,283 @@ export const eliminarUsuarioAdmin = onCall({ cors: true }, async (request) => {
     throw new HttpsError("internal", error.message || "Error al eliminar el administrador.");
   }
 });
+
+// ==================================================
+// FUNCTION: Procesar Pago Mercado Pago (Checkout Bricks)
+// ==================================================
+export const processMercadoPagoPayment = onCall({ cors: true }, async (request) => {
+  await enforceIpRateLimit(request, "processMercadoPagoPayment");
+
+  const {
+    orderId,
+    token,
+    paymentMethodId,
+    paymentType,
+    issuerId,
+    installments,
+    payer,
+    guestAccessToken,
+  } = request.data || {};
+
+  if (!orderId || !token || !paymentMethodId) {
+    throw new HttpsError(
+      "invalid-argument",
+      "Faltan datos obligatorios para procesar el pago (orderId, token, paymentMethodId)."
+    );
+  }
+
+  const db = admin.firestore();
+  const orderRef = db.collection("orders").doc(String(orderId));
+  const orderDoc = await orderRef.get();
+
+  if (!orderDoc.exists) {
+    throw new HttpsError("not-found", "Pedido no encontrado.");
+  }
+
+  const orderData = orderDoc.data() as any;
+
+  // Validar propiedad del pedido (usuario autenticado o invitado con token seguro)
+  const isGuestOrder = orderData.customerType === "guest" || orderData.userId === "guest";
+  if (isGuestOrder) {
+    if (!guestAccessToken || typeof guestAccessToken !== "string") {
+      throw new HttpsError("permission-denied", "Token de acceso de invitado requerido.");
+    }
+    const tokenHash = crypto.createHash("sha256").update(guestAccessToken).digest("hex");
+    const savedHash = orderData.guestCheckout?.webpayTokenHash;
+    const expiresAt = orderData.guestCheckout?.webpayTokenExpiresAt;
+
+    if (!savedHash || tokenHash !== savedHash) {
+      throw new HttpsError("permission-denied", "Token de acceso de invitado inválido.");
+    }
+    if (expiresAt && new Date(expiresAt).getTime() < Date.now()) {
+      throw new HttpsError("permission-denied", "La sesión de pago expiró. Crea un nuevo pedido.");
+    }
+  } else {
+    if (!request.auth || orderData.userId !== request.auth.uid) {
+      throw new HttpsError("permission-denied", "No tienes permiso para pagar este pedido.");
+    }
+  }
+
+  // Idempotencia: si el pedido ya fue pagado, retornar éxito sin volver a cobrar
+  if (orderData.paymentStatus === "paid") {
+    logger.info("processMercadoPagoPayment: Orden ya pagada previamente", { orderId });
+    return {
+      success: true,
+      status: "approved",
+      orderId,
+      orderNumber: orderData.orderNumber,
+      paymentId: orderData.paymentDetails?.providerPaymentId || "",
+    };
+  }
+
+  // Validar que el total del servidor sea positivo
+  const serverAmount = Math.round(Number(orderData.total || 0));
+  if (serverAmount <= 0) {
+    throw new HttpsError("failed-precondition", "El monto del pedido no es válido para pago con tarjeta.");
+  }
+
+  const payerEmail = String(payer?.email || orderData.cliente?.email || "").trim();
+  if (!payerEmail) {
+    throw new HttpsError("invalid-argument", "Se requiere un correo electrónico válido para el pago.");
+  }
+
+  // Clave de idempotencia única por orden + token de tarjeta
+  const idempotencyKey = `mp_${orderId}_${crypto.createHash("sha256").update(String(token)).digest("hex").slice(0, 16)}`;
+
+  try {
+    const provider = new MercadoPagoProvider();
+    const mpResult = await provider.createBrickPayment({
+      orderId: String(orderId),
+      orderNumber: Number(orderData.orderNumber || 0),
+      amount: serverAmount,
+      token: String(token),
+      paymentMethodId: String(paymentMethodId),
+      paymentType: paymentType ? String(paymentType) : undefined,
+      issuerId,
+      installments: Number(installments) || 1,
+      payer: {
+        email: payerEmail,
+        identification: payer?.identification,
+      },
+      idempotencyKey,
+    });
+
+    const metadata: Record<string, string | number | boolean> = {
+      paymentMethodId: mpResult.paymentMethodId,
+      paymentTypeId: mpResult.paymentTypeId,
+      installments: mpResult.installments,
+      statusDetail: mpResult.statusDetail,
+      mpPaymentId: mpResult.paymentId,
+      ...(mpResult.lastFourDigits ? { lastFourDigits: mpResult.lastFourDigits } : {}),
+    };
+
+    if (mpResult.status === "processed" || mpResult.status === "approved") {
+      const processed = await OrderProcessingService.processPaymentSuccess(
+        String(orderId),
+        "mercadopago",
+        mpResult.id,
+        String(orderData.orderNumber || orderId),
+        mpResult.status,
+        metadata,
+        mpResult.rawResponse
+      );
+
+      return {
+        success: true,
+        status: "approved",
+        statusDetail: mpResult.statusDetail,
+        paymentId: mpResult.id,
+        orderId: String(orderId),
+        orderNumber: orderData.orderNumber,
+        trackingToken: processed.trackingToken,
+      };
+    }
+
+    if (
+      mpResult.status === "in_process" ||
+      mpResult.status === "pending" ||
+      mpResult.status === "action_required" ||
+      mpResult.status === "created"
+    ) {
+      await orderRef.update({
+        paymentStatus: "processing",
+        paymentDetails: {
+          provider: "mercadopago",
+          providerPaymentId: mpResult.id,
+          paymentReference: String(orderData.orderNumber || orderId),
+          providerStatus: mpResult.status,
+          updatedAt: new Date().toISOString(),
+          providerMetadata: metadata,
+        },
+      });
+
+      return {
+        success: true,
+        status: mpResult.status,
+        statusDetail: mpResult.statusDetail,
+        message: getMercadoPagoErrorMessage(mpResult.statusDetail),
+        paymentId: mpResult.id,
+        orderId: String(orderId),
+        orderNumber: orderData.orderNumber,
+      };
+    }
+
+    // Pago rechazado: mantenemos la orden en "Pago Pendiente" para permitir reintentar con otra tarjeta
+    await orderRef.update({
+      paymentDetails: {
+        provider: "mercadopago",
+        providerPaymentId: mpResult.id,
+        paymentReference: String(orderData.orderNumber || orderId),
+        providerStatus: mpResult.status,
+        updatedAt: new Date().toISOString(),
+        providerMetadata: metadata,
+      },
+    });
+
+    return {
+      success: false,
+      status: mpResult.status,
+      statusDetail: mpResult.statusDetail,
+      message: getMercadoPagoErrorMessage(mpResult.statusDetail),
+      paymentId: mpResult.id,
+      orderId: String(orderId),
+      orderNumber: orderData.orderNumber,
+    };
+  } catch (error: any) {
+    logger.error("processMercadoPagoPayment: Error procesando pago en Mercado Pago", {
+      orderId,
+      error: error?.message || error,
+    });
+    if (error instanceof HttpsError) {
+      throw error;
+    }
+    throw new HttpsError(
+      "internal",
+      "No pudimos comunicarnos con Mercado Pago. Por favor intenta nuevamente."
+    );
+  }
+});
+
+// ==================================================
+// FUNCTION: Webhook Oficial de Mercado Pago (Público + Firma HMAC)
+// ==================================================
+export const mercadopagoWebhook = onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== "POST") {
+    res.status(405).send("Method Not Allowed");
+    return;
+  }
+
+  const payload = (req.body || {}) as Record<string, unknown>;
+  const headers: Record<string, string> = {};
+  Object.entries(req.headers).forEach(([k, v]) => {
+    headers[k.toLowerCase()] = Array.isArray(v) ? v[0] : String(v || "");
+  });
+
+  const query: Record<string, string> = {};
+  Object.entries(req.query || {}).forEach(([k, v]) => {
+    query[k] = Array.isArray(v) ? String(v[0]) : String(v || "");
+  });
+
+  logger.info("mercadopagoWebhook: Notificación recibida", {
+    type: query.type || payload.type,
+    dataId: query["data.id"] || (payload.data as any)?.id,
+  });
+
+  try {
+    const provider = new MercadoPagoProvider();
+    const validation = await provider.validateWebhook(payload, headers, query);
+
+    if (!validation.isValid) {
+      logger.warn("mercadopagoWebhook: Firma x-signature inválida", {
+        dataId: validation.providerPaymentId,
+      });
+      res.status(401).send("Invalid webhook signature");
+      return;
+    }
+
+    if (validation.status === "paid" && validation.orderId) {
+      const rawPayment = validation.rawEvent as any;
+      const metadata: Record<string, string | number | boolean> = {
+        paymentMethodId: String(rawPayment?.payment_method_id || ""),
+        paymentTypeId: String(rawPayment?.payment_type_id || ""),
+        installments: Number(rawPayment?.installments || 1),
+        statusDetail: String(rawPayment?.status_detail || ""),
+        ...(rawPayment?.card?.last_four_digits
+          ? { lastFourDigits: String(rawPayment.card.last_four_digits) }
+          : {}),
+      };
+
+      await OrderProcessingService.processPaymentSuccess(
+        validation.orderId,
+        "mercadopago",
+        validation.providerPaymentId,
+        validation.orderId,
+        "approved",
+        metadata,
+        validation.rawEvent
+      );
+
+      logger.info("mercadopagoWebhook: Pago confirmado vía webhook", {
+        orderId: validation.orderId,
+        paymentId: validation.providerPaymentId,
+      });
+    } else {
+      logger.info("mercadopagoWebhook: Evento procesado sin aprobación final", {
+        status: validation.status,
+        orderId: validation.orderId,
+      });
+    }
+
+    // Responder siempre 200 OK rápidamente (requerimiento oficial < 22s)
+    res.status(200).send("OK");
+  } catch (error: any) {
+    logger.error("mercadopagoWebhook: Error procesando notificación", {
+      error: error?.message || error,
+    });
+    res.status(500).send("Internal Server Error");
+  }
+});
+
 
 
 

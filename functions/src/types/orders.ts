@@ -45,7 +45,7 @@ export interface OrderAddress {
   lng?: number;
 }
 
-export type PaymentProviderType = 'webpay' | 'khipu';
+export type PaymentProviderType = 'webpay' | 'khipu' | 'mercadopago';
 
 export type PaymentStatus = 
   | 'pending'      // Pago creado, esperando acción del cliente
@@ -79,7 +79,7 @@ export interface CreateOrderData {
   tipoEntrega: "Delivery" | "Retiro";
   direccion?: OrderAddress;
   items: OrderItem[];
-  metodoPago: "Efectivo" | "Webpay Plus" | "Transferencia" | "Tarjeta" | "Por Pagar" | string;
+  metodoPago: "Efectivo" | "Mercado Pago" | "Webpay Plus" | "Transferencia" | "Tarjeta" | "Por Pagar" | string;
   isKhipu?: boolean;
   paymentDetails?: {
     cashAmount?: number;

@@ -1,0 +1,418 @@
+import * as crypto from 'crypto';
+import * as logger from 'firebase-functions/logger';
+import { MercadoPagoConfig, Order } from 'mercadopago';
+import { PaymentProvider, PaymentResponse, VerifyPaymentResponse, WebhookValidationResult } from './types';
+import { PaymentProviderType, PaymentStatus } from '../../types/orders';
+
+export interface BrickPaymentInput {
+  orderId: string;
+  orderNumber: number;
+  amount: number;
+  token: string;
+  paymentMethodId: string;
+  paymentType?: string; // "credit_card" | "debit_card"
+  issuerId?: string | number;
+  installments?: number;
+  payer: {
+    email: string;
+    identification?: {
+      type?: string;
+      number?: string;
+    };
+  };
+  idempotencyKey: string;
+}
+
+export interface BrickPaymentResult {
+  id: string; // Order ID de Mercado Pago (ej: ORD01...)
+  paymentId: string; // Payment ID interno dentro de transactions.payments[0]
+  status: string; // "processed" | "action_required" | "in_process" | "failed" | "canceled"
+  statusDetail: string;
+  transactionAmount: number;
+  paymentMethodId: string;
+  paymentTypeId: string;
+  installments: number;
+  lastFourDigits?: string;
+  rawResponse: Record<string, unknown>;
+}
+
+/**
+ * Mapea los estados de Mercado Pago Orders API (/v1/orders) al PaymentStatus interno de Pizzería Palermo
+ */
+export function mapMercadoPagoStatus(mpStatus?: string): PaymentStatus {
+  switch (mpStatus) {
+    case 'processed':
+    case 'approved':
+      return 'paid';
+    case 'in_process':
+    case 'pending':
+    case 'action_required':
+    case 'created':
+      return 'processing';
+    case 'failed':
+    case 'rejected':
+      return 'failed';
+    case 'canceled':
+    case 'cancelled':
+    case 'expired':
+      return 'cancelled';
+    case 'refunded':
+      return 'refunded';
+    default:
+      return 'pending';
+  }
+}
+
+/**
+ * Mensajes amigables en español para status_detail de Mercado Pago Orders API
+ */
+export function getMercadoPagoErrorMessage(statusDetail?: string): string {
+  const messages: Record<string, string> = {
+    accredited: 'Pago aprobado.',
+    cc_rejected_bad_filled_card_number: 'Revisa el número de tu tarjeta.',
+    bad_filled_card_number: 'Revisa el número de tu tarjeta.',
+    cc_rejected_bad_filled_date: 'Revisa la fecha de vencimiento de tu tarjeta.',
+    bad_filled_date: 'Revisa la fecha de vencimiento de tu tarjeta.',
+    cc_rejected_bad_filled_other: 'Revisa los datos ingresados de tu tarjeta.',
+    bad_filled_other: 'Revisa los datos ingresados de tu tarjeta.',
+    cc_rejected_bad_filled_security_code: 'Revisa el código de seguridad (CVV) de tu tarjeta.',
+    bad_filled_security_code: 'Revisa el código de seguridad (CVV) de tu tarjeta.',
+    cc_rejected_blacklist: 'No pudimos procesar tu pago con esta tarjeta. Intenta con otro medio.',
+    cc_rejected_call_for_authorize: 'Debes autorizar el pago con tu banco emisor.',
+    call_for_authorize: 'Debes autorizar el pago con tu banco emisor.',
+    cc_rejected_card_disabled: 'Tu tarjeta no está habilitada para compras online. Contacta a tu banco.',
+    card_disabled: 'Tu tarjeta no está habilitada para compras online. Contacta a tu banco.',
+    cc_rejected_duplicated_payment: 'Ya realizaste un pago por este mismo monto hace unos instantes.',
+    duplicated_payment: 'Ya realizaste un pago por este mismo monto hace unos instantes.',
+    cc_rejected_high_risk: 'Tu pago fue rechazado por seguridad. Intenta con otra tarjeta o medio de pago.',
+    high_risk: 'Tu pago fue rechazado por seguridad. Intenta con otra tarjeta o medio de pago.',
+    cc_rejected_insufficient_amount: 'Tu tarjeta no tiene fondos suficientes.',
+    insufficient_amount: 'Tu tarjeta no tiene fondos suficientes.',
+    cc_rejected_invalid_installments: 'Tu tarjeta no procesa pagos en esa cantidad de cuotas.',
+    invalid_installments: 'Tu tarjeta no procesa pagos en esa cantidad de cuotas.',
+    cc_rejected_max_attempts: 'Superaste el límite de intentos permitidos. Intenta con otra tarjeta.',
+    max_attempts_exceeded: 'Superaste el límite de intentos permitidos. Intenta con otra tarjeta.',
+    cc_rejected_other_reason: 'Tu banco rechazó el pago. Intenta nuevamente o usa otra tarjeta.',
+    other_reason: 'Tu banco rechazó el pago. Intenta nuevamente o usa otra tarjeta.',
+    pending_contingency: 'Estamos procesando tu pago. Te avisaremos en breve.',
+    pending_review_manual: 'Tu pago está en revisión de seguridad. Te avisaremos apenas se confirme.',
+  };
+
+  if (statusDetail && messages[statusDetail]) {
+    return messages[statusDetail];
+  }
+  return 'No se pudo completar el pago con tu tarjeta. Por favor intenta nuevamente o usa otro medio de pago.';
+}
+
+/**
+ * Normaliza el tipo de medio de pago para Orders API ("credit_card" | "debit_card")
+ */
+function normalizePaymentMethodType(paymentType?: string, paymentMethodId?: string): string {
+  if (paymentType === 'debit_card' || paymentType === 'credit_card') {
+    return paymentType;
+  }
+  const method = String(paymentMethodId || '').toLowerCase();
+  if (method.startsWith('deb')) {
+    return 'debit_card';
+  }
+  return 'credit_card';
+}
+
+export class MercadoPagoProvider implements PaymentProvider {
+  public readonly type: PaymentProviderType = 'mercadopago';
+
+  private getClient(): MercadoPagoConfig {
+    const accessToken = process.env.MP_ACCESS_TOKEN;
+    if (!accessToken) {
+      logger.error('MercadoPagoProvider: Variable de entorno MP_ACCESS_TOKEN no configurada');
+      throw new Error('Falta configuración de Mercado Pago Access Token (MP_ACCESS_TOKEN)');
+    }
+
+    return new MercadoPagoConfig({
+      accessToken,
+      options: { timeout: 15000 },
+    });
+  }
+
+  /**
+   * Procesa un pago tokenizado desde Checkout Bricks usando la nueva API oficial de Orders (/v1/orders)
+   * Cumple PCI DSS (solo recibe token), antifraude (external_reference, payer) e idempotencia (X-Idempotency-Key).
+   */
+  public async createBrickPayment(input: BrickPaymentInput): Promise<BrickPaymentResult> {
+    logger.info('MercadoPagoProvider.createBrickPayment (Orders API): Procesando orden', {
+      orderId: input.orderId,
+      orderNumber: input.orderNumber,
+      amount: input.amount,
+      paymentMethodId: input.paymentMethodId,
+      paymentType: input.paymentType,
+      installments: input.installments,
+    });
+
+    const client = this.getClient();
+    const orderClient = new Order(client);
+
+    const amountStr = String(Math.round(input.amount)); // CLP entero como string según spec /v1/orders
+    const methodType = normalizePaymentMethodType(input.paymentType, input.paymentMethodId);
+
+    const body: Record<string, unknown> = {
+      type: 'online',
+      processing_mode: 'automatic',
+      total_amount: amountStr,
+      external_reference: input.orderId,
+      description: `Pedido #${input.orderNumber} - Pizzería Palermo`,
+      payer: {
+        email: input.payer.email,
+        ...(input.payer.identification?.type && input.payer.identification?.number
+          ? {
+              identification: {
+                type: input.payer.identification.type,
+                number: input.payer.identification.number,
+              },
+            }
+          : {}),
+      },
+      transactions: {
+        payments: [
+          {
+            amount: amountStr,
+            payment_method: {
+              id: input.paymentMethodId,
+              type: methodType,
+              token: input.token,
+              installments: Number(input.installments) || 1,
+              statement_descriptor: 'PIZZERIA PALERMO',
+            },
+          },
+        ],
+      },
+    };
+
+    let response: any;
+    try {
+      response = await orderClient.create({
+        body: body as any,
+        requestOptions: {
+          idempotencyKey: input.idempotencyKey,
+        },
+      });
+    } catch (sdkError: any) {
+      // En Orders API (/v1/orders), los rechazos de tarjeta (ej. fondos insuficientes,
+      // max_attempts_exceeded, CVV inválido) retornan HTTP 402 con el detalle en sdkError.data
+      const parsedError = typeof sdkError === 'string' ? (() => { try { return JSON.parse(sdkError); } catch { return null; } })() : sdkError;
+      const orderData = parsedError?.data;
+      if (parsedError?.status === 402 || orderData?.transactions?.payments?.[0]) {
+        logger.warn('MercadoPagoProvider.createBrickPayment: Pago rechazado por Mercado Pago (402)', {
+          orderId: input.orderId,
+          mpOrderId: orderData?.id,
+          statusDetail: orderData?.transactions?.payments?.[0]?.status_detail,
+        });
+        response = orderData || { status: 'failed', status_detail: 'rejected' };
+      } else {
+        throw sdkError;
+      }
+    }
+
+    const firstPayment = response?.transactions?.payments?.[0] || {};
+    const orderStatus = String(response?.status || firstPayment?.status || 'failed');
+    const statusDetail = String(firstPayment?.status_detail || response?.status_detail || '');
+
+    return {
+      id: String(response?.id || ''),
+      paymentId: String(firstPayment?.id || response?.id || ''),
+      status: orderStatus,
+      statusDetail,
+      transactionAmount: Number(response?.total_amount || input.amount),
+      paymentMethodId: String(firstPayment?.payment_method?.id || input.paymentMethodId),
+      paymentTypeId: String(firstPayment?.payment_method?.type || methodType),
+      installments: Number(firstPayment?.payment_method?.installments || input.installments || 1),
+      lastFourDigits: firstPayment?.payment_method?.last_four_digits,
+      rawResponse: response as Record<string, unknown>,
+    };
+  }
+
+  /**
+   * Interfaz genérica PaymentProvider
+   */
+  public async createPayment(
+    _orderId: string,
+    _amount: number,
+    _returnUrl: string,
+    _paymentReference: string
+  ): Promise<PaymentResponse> {
+    throw new Error('Usa createBrickPayment para procesar pagos con Mercado Pago Orders API');
+  }
+
+  /**
+   * Consulta el estado real de una orden directamente en GET /v1/orders/{id} (Fuente de verdad)
+   */
+  public async verifyPayment(providerOrderId: string): Promise<VerifyPaymentResponse> {
+    logger.info('MercadoPagoProvider.verifyPayment (Orders API): Consultando orden en API MP', {
+      providerOrderId,
+    });
+
+    const client = this.getClient();
+    const orderClient = new Order(client);
+    const response: any = await orderClient.get({ id: providerOrderId });
+
+    const orderStatus = String(response?.status || 'unknown');
+    const isApproved = orderStatus === 'processed';
+
+    return {
+      success: isApproved,
+      providerStatus: orderStatus,
+      amount: Number(response?.total_amount || 0),
+      providerPaymentId: String(response?.id || providerOrderId),
+      rawResponse: response as Record<string, unknown>,
+    };
+  }
+
+  /**
+   * Valida la firma HMAC-SHA256 oficial (x-signature) de un Webhook de Mercado Pago
+   * Documentación oficial: manifest = "id:[data.id];request-id:[x-request-id];ts:[ts];"
+   */
+  public verifyWebhookSignature(
+    xSignature: string | undefined,
+    xRequestId: string | undefined,
+    dataId: string | undefined
+  ): boolean {
+    const secret = process.env.MP_WEBHOOK_SECRET;
+    if (!secret) {
+      logger.error('MercadoPagoProvider.verifyWebhookSignature: MP_WEBHOOK_SECRET no configurado');
+      return false;
+    }
+
+    if (!xSignature || !xRequestId || !dataId) {
+      logger.warn('MercadoPagoProvider.verifyWebhookSignature: Faltan headers o data.id', {
+        hasSignature: !!xSignature,
+        hasRequestId: !!xRequestId,
+        hasDataId: !!dataId,
+      });
+      return false;
+    }
+
+    const parts = xSignature.split(',');
+    let ts: string | undefined;
+    let hash: string | undefined;
+
+    for (const part of parts) {
+      const [key, value] = part.split('=').map((s) => s.trim());
+      if (key === 'ts') ts = value;
+      if (key === 'v1') hash = value;
+    }
+
+    if (!ts || !hash) {
+      logger.warn('MercadoPagoProvider.verifyWebhookSignature: Formato de x-signature inválido');
+      return false;
+    }
+
+    // Según documentación oficial de MP, data.id alfanumérico debe ir en minúsculas
+    const normalizedDataId = dataId.toLowerCase();
+    const manifest = `id:${normalizedDataId};request-id:${xRequestId};ts:${ts};`;
+
+    const expectedHash = crypto
+      .createHmac('sha256', secret)
+      .update(manifest)
+      .digest('hex');
+
+    try {
+      const a = Buffer.from(hash, 'hex');
+      const b = Buffer.from(expectedHash, 'hex');
+      if (a.length !== b.length) return false;
+      return crypto.timingSafeEqual(a, b);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Valida y consulta el estado autoritativo de un Webhook de Orders API (type="order")
+   */
+  public async validateWebhook(
+    payload: Record<string, unknown>,
+    headers: Record<string, string>,
+    query?: Record<string, string>
+  ): Promise<WebhookValidationResult> {
+    const xSignature = headers['x-signature'] || headers['X-Signature'];
+    const xRequestId = headers['x-request-id'] || headers['X-Request-Id'];
+    // Para la firma, Mercado Pago recomienda priorizar query["data.id"]
+    const dataId =
+      query?.['data.id'] ||
+      (payload?.data as Record<string, unknown> | undefined)?.id?.toString() ||
+      '';
+
+    const isSignatureValid = this.verifyWebhookSignature(xSignature, xRequestId, dataId);
+    if (!isSignatureValid) {
+      return {
+        isValid: false,
+        providerPaymentId: dataId,
+        orderId: '',
+        status: 'failed',
+        rawEvent: payload,
+      };
+    }
+
+    const topic = String(query?.type || payload?.type || payload?.topic || '');
+    if (topic !== 'order') {
+      logger.info('MercadoPagoProvider.validateWebhook: Tópico ignorado (esperando "order")', { topic });
+      return {
+        isValid: true,
+        providerPaymentId: dataId,
+        orderId: '',
+        status: 'pending',
+        rawEvent: payload,
+      };
+    }
+
+    // Consultar GET /v1/orders/{id} como fuente de verdad
+    const verified = await this.verifyPayment(dataId);
+    const externalRef = String((verified.rawResponse as any)?.external_reference || '');
+
+    return {
+      isValid: true,
+      providerPaymentId: verified.providerPaymentId,
+      orderId: externalRef,
+      status: mapMercadoPagoStatus(verified.providerStatus),
+      rawEvent: verified.rawResponse,
+    };
+  }
+
+  /**
+   * Ejecuta un reembolso total o parcial usando Orders API (/v1/orders/{id}/refund)
+   */
+  public async refundPayment(
+    providerOrderId: string,
+    amount?: number
+  ): Promise<{ success: boolean; refundId?: string; status?: string }> {
+    logger.info('MercadoPagoProvider.refundPayment (Orders API): Iniciando reembolso', {
+      providerOrderId,
+      amount,
+    });
+
+    const client = this.getClient();
+    const orderClient = new Order(client);
+
+    const response: any = await orderClient.refund({
+      id: providerOrderId,
+      ...(amount
+        ? {
+            body: {
+              transactions: [
+                {
+                  amount: String(Math.round(amount)),
+                },
+              ],
+            } as any,
+          }
+        : {}),
+      requestOptions: {
+        idempotencyKey: `refund_${providerOrderId}_${Date.now()}`,
+      },
+    });
+
+    return {
+      success: response?.status === 'refunded' || response?.status === 'processed',
+      refundId: response?.id ? String(response.id) : undefined,
+      status: response?.status,
+    };
+  }
+}

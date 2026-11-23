@@ -362,7 +362,7 @@ export default function DeliveryReportModal({
 
                       return (
                         <tr key={order.id || idx}>
-                          <td className="col-num">#{orderNum}</td>
+                          <td className="col-num">{orderNum}</td>
                           <td className="col-rep">
                             {iniciales ? (
                               <span className="rep-tag" title={nombre || undefined}>

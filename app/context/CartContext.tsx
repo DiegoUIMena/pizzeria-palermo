@@ -94,7 +94,7 @@ interface CreateOrderData {
     comuna: string
     referencia?: string
   }
-  metodoPago: "Efectivo" | "Webpay Plus" | "Transferencia"
+  metodoPago: "Efectivo" | "Mercado Pago" | "Webpay Plus" | "Transferencia"
   isKhipu?: boolean
   paymentDetails?: {
     cashAmount?: number
@@ -370,8 +370,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
       const result = functionResponse.data as {id: string, orderNumber: number, success: boolean, error?: string, validationDetails?: any, details?: any, guestAccessToken?: string, guestTokenExpiresAt?: string}
 
-      // Limpiar el carrito solo si el pedido fue exitoso
-      if (result.success) {
+      // Limpiar el carrito solo si el pedido fue exitoso y NO es Mercado Pago
+      // (En Mercado Pago Checkout Bricks se limpia recién cuando el pago es aprobado)
+      if (result.success && orderData.metodoPago !== "Mercado Pago") {
         clearCart()
       }
 

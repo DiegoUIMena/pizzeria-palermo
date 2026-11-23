@@ -1057,7 +1057,7 @@ export default function PagosReport({ orders }: PagosReportProps) {
                         <TableCell className="font-medium">
                           <div className="flex items-center gap-2">
                             <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
-                              <span>#{order.orderNumber}</span>
+                              <span>{order.orderNumber}</span>
                               <Badge 
                                 variant="outline" 
                                 className={

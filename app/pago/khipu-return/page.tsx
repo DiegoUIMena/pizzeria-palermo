@@ -351,7 +351,7 @@ function KhipuReturnContent() {
             <div className="bg-green-50 border border-green-200 rounded-xl p-4 space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="text-gray-500">Número de pedido</span>
-                <span className="font-bold text-gray-800">#{result.orderNumber}</span>
+                <span className="font-bold text-gray-800">{result.orderNumber}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-gray-500">Monto transferido</span>

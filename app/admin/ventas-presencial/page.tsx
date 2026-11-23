@@ -377,22 +377,29 @@ interface POSItem {
 
 interface AnimatedCartItemProps {
   item: POSItem
+  displayTitle: string
+  sizeBadge?: 'F' | 'M' | null
   isRemoving: boolean
   onUpdateQty: (id: string, qty: number) => void
   onRemove: (id: string) => void
   isConflicted: boolean
   detailsText: string | null
+  collapsibleIngredients?: string[]
 }
 
 function AnimatedCartItem({
   item,
+  displayTitle,
+  sizeBadge,
   isRemoving,
   onUpdateQty,
   onRemove,
   isConflicted,
-  detailsText
+  detailsText,
+  collapsibleIngredients
 }: AnimatedCartItemProps) {
   const [isMounted, setIsMounted] = useState(false)
+  const [isIngredientsOpen, setIsIngredientsOpen] = useState(false)
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -402,6 +409,7 @@ function AnimatedCartItem({
   }, [])
 
   const isOpen = isMounted && !isRemoving
+  const hasCollapsible = Boolean(collapsibleIngredients && collapsibleIngredients.length > 0)
 
   return (
     <div className={`pos-item-accordion ${isOpen ? 'is-open' : ''}`}>
@@ -413,21 +421,59 @@ function AnimatedCartItem({
               : 'bg-gray-950/60 border-gray-800/80 hover:border-gray-800'
           }`}
         >
-          <img 
-            src={getStorageUrl(item.image)} 
-            alt={item.name}
-            className="w-10 h-10 object-cover rounded-md shrink-0"
-          />
+          <div className="relative w-10 h-10 rounded-md overflow-hidden shrink-0">
+            <img 
+              src={getStorageUrl(item.image)} 
+              alt={displayTitle}
+              className="w-full h-full object-cover"
+            />
+            {sizeBadge && (
+              <span
+                className="absolute inset-0 flex items-center justify-center text-3xl font-black text-black/75 leading-none select-none drop-shadow-[0_1px_1px_rgba(255,255,255,0.4)]"
+                title={sizeBadge === 'F' ? 'Familiar' : 'Mediana'}
+              >
+                {sizeBadge}
+              </span>
+            )}
+          </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1">
-              <h4 className="font-semibold text-xs text-white truncate">{item.name}</h4>
+              <h4 className="font-bold text-sm text-white leading-tight break-words">{displayTitle}</h4>
               {isConflicted && (
                 <span className="shrink-0 text-[9px] bg-red-950 text-red-400 border border-red-800/70 px-1 py-0.2 rounded font-bold">
                   Sin Stock
                 </span>
               )}
             </div>
-            {detailsText && <p className="text-[10px] text-gray-500 line-clamp-2 leading-snug">{detailsText}</p>}
+            {detailsText && <p className="text-[10px] text-gray-400 leading-snug mt-0.5">{detailsText}</p>}
+            {hasCollapsible && (
+              <div className="mt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsIngredientsOpen(prev => !prev)}
+                  className="inline-flex items-center gap-1 text-[10px] text-gray-400 hover:text-pink-400 transition-colors"
+                  aria-expanded={isIngredientsOpen}
+                  title={isIngredientsOpen ? 'Ocultar ingredientes' : 'Ver ingredientes'}
+                >
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 !transition-transform !duration-200 !ease-out ${
+                      isIngredientsOpen ? '!rotate-180 text-pink-400' : '!rotate-0'
+                    }`}
+                  />
+                </button>
+                <div
+                  className={`grid !transition-all !duration-200 !ease-out ${
+                    isIngredientsOpen ? '!grid-rows-[1fr] !opacity-100 mt-1' : '!grid-rows-[0fr] !opacity-0'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <p className="!text-xs text-gray-200 font-medium bg-gray-900/90 border border-gray-800 rounded-md px-2.5 py-1.5 leading-relaxed">
+                      {collapsibleIngredients!.join(', ')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="flex justify-between items-center mt-1">
               <div className="text-[11px] text-pink-500 font-bold">
                 ${(item.price * item.quantity).toLocaleString('es-CL')}
@@ -2569,61 +2615,51 @@ export default function PresentialSalesPage() {
           </Button>
         </div>
 
-        {/* Inputs de Referencia Cliente */}
-        <div className={`grid grid-cols-2 gap-2 bg-gray-950/50 p-2.5 rounded-xl border transition-all ${
-          (!clientName.trim() && (nameError || activeCart.length > 0))
-            ? 'border-red-500/80 ring-1 ring-red-500/40 bg-red-950/10'
-            : 'border-gray-800'
-        }`}>
-          <div className="col-span-2">
-            <Input
-              ref={clientNameInputRef}
-              placeholder="Cliente / Mesa (Requerido) *"
-              value={clientName}
-              onChange={e => {
-                setClientName(e.target.value)
-                if (nameError && e.target.value.trim()) {
-                  setNameError(false)
-                }
-              }}
-              className={`bg-gray-950 text-xs h-8 text-white transition-all ${
-                (!clientName.trim() && (nameError || activeCart.length > 0))
-                  ? 'border-red-500 focus-visible:ring-red-500 placeholder:text-red-400/70'
-                  : 'border-gray-800 focus-visible:ring-pink-500'
-              }`}
-            />
-            {(!clientName.trim() && (nameError || activeCart.length > 0)) && (
-              <p className="text-[10px] text-red-400 font-semibold flex items-center gap-1 mt-1.5 animate-pulse">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                Ingresa el nombre del cliente o mesa para habilitar el pedido
-              </p>
-            )}
-          </div>
-          <div>
-            <Input
-              placeholder="Teléfono"
-              value={clientPhone}
-              onChange={e => setClientPhone(e.target.value)}
-              className="bg-gray-950 border-gray-800 text-xs h-8 text-white"
-            />
-          </div>
-          <div>
-            <Input
-              placeholder="Mesa N°"
-              value={mesaNum}
-              onChange={e => setMesaNum(e.target.value)}
-              className="bg-gray-950 border-gray-800 text-xs h-8 text-white text-center"
-            />
-          </div>
-          <div className="col-span-2">
-            <Input
-              placeholder="Nota especial / Observación (Opcional)"
-              value={orderNotes}
-              onChange={e => setOrderNotes(e.target.value)}
-              className="bg-gray-950 border-gray-800 text-xs h-8 text-white placeholder:text-gray-500 focus-visible:ring-pink-500"
-            />
-          </div>
-        </div>
+        {/* Input de Referencia Cliente */}
+        <style>{`
+          @keyframes posRedBorderPulse {
+            0%, 100% {
+              border-color: rgba(239, 68, 68, 1);
+              box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.7), 0 0 12px rgba(239, 68, 68, 0.35);
+            }
+            50% {
+              border-color: rgba(239, 68, 68, 0.25);
+              box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.1), 0 0 2px rgba(239, 68, 68, 0.05);
+            }
+          }
+          @keyframes posRedPlaceholderPulse {
+            0%, 100% {
+              color: rgba(248, 113, 113, 1);
+            }
+            50% {
+              color: rgba(248, 113, 113, 0.25);
+            }
+          }
+          .pos-red-border-pulse {
+            border-width: 1.5px !important;
+            animation: posRedBorderPulse 1.4s ease-in-out infinite !important;
+          }
+          .pos-red-border-pulse::placeholder {
+            animation: posRedPlaceholderPulse 1.4s ease-in-out infinite !important;
+          }
+        `}</style>
+        <Input
+          ref={clientNameInputRef}
+          placeholder="Nombre cliente?..."
+          value={clientName}
+          onChange={e => {
+            const upperVal = e.target.value.toUpperCase()
+            setClientName(upperVal)
+            if (nameError && upperVal.trim()) {
+              setNameError(false)
+            }
+          }}
+          className={`bg-gray-950 text-xs h-9 text-white uppercase placeholder:normal-case text-center placeholder:text-center transition-all rounded-xl ${
+            (!clientName.trim() && (nameError || activeCart.length > 0))
+              ? 'pos-red-border-pulse focus-visible:!ring-red-500'
+              : '!border-gray-800 focus-visible:!ring-pink-500'
+          }`}
+        />
 
         {/* Banner de Advertencia de Stock si hubo fallo */}
         {showInventoryBanner && saleError?.type === 'inventory' && (
@@ -2666,40 +2702,48 @@ export default function PresentialSalesPage() {
               {cart.map(item => {
                 const isRemoving = removingItemIds.includes(item.id)
                 const isDuo = item.pizzaType === 'duo' || Boolean(item.half1 || item.half2)
-                const half1Extras = [
-                  ...(item.half1?.simpleIngredients || []).map(i => `+${i}`),
-                  ...(item.half1?.premiumIngredients || []).map(i => `+${i} (P)`)
-                ]
-                const half2Extras = [
-                  ...(item.half2?.simpleIngredients || []).map(i => `+${i}`),
-                  ...(item.half2?.premiumIngredients || []).map(i => `+${i} (P)`)
-                ]
-                const todaExtras = [
-                  ...(item.extraSimple || []).map(i => `+${i} (Toda)`),
-                  ...(item.extraPremium || []).map(i => `+${i} (P Toda)`)
-                ]
+                const isCustom = !isDuo && (
+                  item.pizzaType === 'custom' ||
+                  item.name.toLowerCase().includes('personalizada') ||
+                  item.name.toLowerCase().includes('arma tu')
+                )
 
-                const half1Label = item.half1?.variety || item.pizza1 || 'Personalizada'
-                const half2Label = item.half2?.variety || item.pizza2 || 'Personalizada'
+                const cleanPizzaName = (raw: string) => raw.replace(/^pizza\s+/i, '').trim()
 
-                const detailsText = isDuo ? [
-                  item.size === 'mediana' ? 'Mediana' : 'Familiar',
+                const half1Label = cleanPizzaName(item.half1?.variety || item.pizza1 || 'Personalizada')
+                const half2Label = cleanPizzaName(item.half2?.variety || item.pizza2 || 'Personalizada')
+
+                const displayTitle = isDuo
+                  ? `DUO (${half1Label} | ${half2Label})`
+                  : isCustom
+                    ? 'Personalizada'
+                    : cleanPizzaName(item.name)
+
+                const sizeBadge: 'F' | 'M' | null = item.size === 'familiar'
+                  ? 'F'
+                  : item.size === 'mediana'
+                    ? 'M'
+                    : null
+
+                const customIngredientsList = isCustom ? [
+                  ...(item.ingredients || []),
+                  ...(item.premiumIngredients || []).map(i => `${i} (P)`),
                   item.sinOregano ? 'Sin Orégano' : null,
                   item.sinQueso ? 'Sin Queso' : null,
                   item.sinSalsaTomate ? 'Sin Salsa' : null,
-                  `1/2 ${half1Label}${half1Extras.length > 0 ? ` (${half1Extras.join(', ')})` : ''}`,
-                  `1/2 ${half2Label}${half2Extras.length > 0 ? ` (${half2Extras.join(', ')})` : ''}`,
-                  todaExtras.length > 0 ? todaExtras.join(', ') : null,
-                  item.comments ? `"${item.comments}"` : null
-                ].filter(Boolean).join(', ') : [
-                  item.size === 'mediana' ? 'Mediana' : (item.size === 'familiar' ? 'Familiar' : null),
-                  item.sinOregano ? 'Sin Orégano' : null,
-                  item.sinQueso ? 'Sin Queso' : null,
-                  item.sinSalsaTomate ? 'Sin Salsa' : null,
-                  ...(item.ingredients || []).map(i => `+${i}`),
-                  ...(item.premiumIngredients || []).map(i => `+${i} (P)`),
-                  item.comments ? `"${item.comments}"` : null
-                ].filter(Boolean).join(', ')
+                  item.comments ? `"${item.comments}"` : null,
+                ].filter((v): v is string => Boolean(v)) : undefined
+
+                const detailsText = (isDuo || isCustom)
+                  ? null
+                  : [
+                      item.sinOregano ? 'Sin Orégano' : null,
+                      item.sinQueso ? 'Sin Queso' : null,
+                      item.sinSalsaTomate ? 'Sin Salsa' : null,
+                      ...(item.ingredients || []).map(i => `+${i}`),
+                      ...(item.premiumIngredients || []).map(i => `+${i} (P)`),
+                      item.comments ? `"${item.comments}"` : null
+                    ].filter(Boolean).join(', ')
 
                 const isConflicted = inventoryConflictItems.some(name => 
                   item.name.toLowerCase().includes(name) || name.includes(item.name.toLowerCase())
@@ -2709,11 +2753,14 @@ export default function PresentialSalesPage() {
                   <AnimatedCartItem
                     key={item.id}
                     item={item}
+                    displayTitle={displayTitle}
+                    sizeBadge={sizeBadge}
                     isRemoving={isRemoving}
                     onUpdateQty={handleUpdateQty}
                     onRemove={handleRemoveItem}
                     isConflicted={isConflicted}
                     detailsText={detailsText || null}
+                    collapsibleIngredients={customIngredientsList}
                   />
                 )
               })}
@@ -2731,33 +2778,33 @@ export default function PresentialSalesPage() {
             </div>
 
             {/* Descuento (Resta del total - diferenciado en verde esmeralda) */}
-            <div className="flex justify-between items-center text-emerald-400 font-bold bg-emerald-950/20 px-2 py-1 rounded-lg border border-emerald-900/40">
-              <span>- Descuento</span>
+            <div className="flex justify-between items-center text-emerald-400 font-bold bg-emerald-950/20 px-2.5 py-1.5 rounded-lg border border-emerald-900/40">
+              <span className="text-sm">- Descuento</span>
               <div className="flex items-center">
-                <span>$</span>
+                <span className="text-xl font-extrabold">$</span>
                 <Input
                   type="number"
                   min="0"
                   value={discountAmount}
                   onChange={(e) => setDiscountAmount(e.target.value)}
                   placeholder="0"
-                  className="w-20 h-6 text-xs font-bold text-right text-emerald-400 bg-gray-900 border-emerald-800/60 focus-visible:ring-emerald-500 ml-1"
+                  className="w-28 h-10 !text-xl md:!text-xl font-extrabold text-right text-emerald-400 bg-gray-900 border-emerald-800/60 focus-visible:ring-emerald-500 ml-1.5 px-2.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
             </div>
 
             {/* Delivery (Suma al total - toda en mayúsculas DELIVERY y rojo) */}
-            <div className="flex justify-between items-center text-red-500 font-bold bg-red-950/20 px-2 py-1 rounded-lg border border-red-900/40">
-              <span>+ DELIVERY</span>
+            <div className="flex justify-between items-center text-red-500 font-bold bg-red-950/20 px-2.5 py-1.5 rounded-lg border border-red-900/40">
+              <span className="text-sm">+ DELIVERY</span>
               <div className="flex items-center">
-                <span>$</span>
+                <span className="text-xl font-extrabold">$</span>
                 <Input
                   type="number"
                   min="0"
                   value={deliveryAmount}
                   onChange={(e) => setDeliveryAmount(e.target.value)}
                   placeholder="0"
-                  className="w-20 h-6 text-xs font-bold text-right text-red-500 bg-gray-900 border-red-900/50 focus-visible:ring-red-500 ml-1"
+                  className="w-28 h-10 !text-xl md:!text-xl font-extrabold text-right text-red-400 bg-gray-900 border-red-900/60 focus-visible:ring-red-500 ml-1.5 px-2.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
             </div>
@@ -2771,7 +2818,7 @@ export default function PresentialSalesPage() {
           {/* Selector de Método de Pago */}
           <div className="space-y-1.5">
             <label className="text-[10px] text-gray-500 uppercase font-semibold">Método de Pago</label>
-            <div className="grid grid-cols-2 gap-1 bg-gray-950 p-1 rounded-xl border border-gray-800">
+            <div className="grid grid-cols-4 gap-1.5 bg-gray-950 p-1.5 rounded-xl border border-gray-800">
               {[
                 { id: 'Efectivo', label: 'Efectivo', icon: DollarSign },
                 { id: 'Tarjeta', label: 'Tarjeta', icon: CreditCard },
@@ -2783,15 +2830,17 @@ export default function PresentialSalesPage() {
                 return (
                   <button
                     key={method.id}
+                    type="button"
+                    title={method.label}
+                    aria-label={method.label}
                     onClick={() => setPaymentMethod(method.id as any)}
-                    className={`flex flex-col items-center py-2 rounded-lg text-[10px] font-medium transition-all ${
+                    className={`flex items-center justify-center py-3 rounded-lg transition-all ${
                       isSelected
-                        ? 'bg-pink-600 text-white'
+                        ? 'bg-pink-600 text-white shadow-md shadow-pink-900/40'
                         : 'text-gray-400 hover:text-white hover:bg-gray-900'
                     }`}
                   >
-                    <Icon className="w-4 h-4 mb-1" />
-                    <span>{method.label}</span>
+                    <Icon className="w-7 h-7" />
                   </button>
                 )
               })}
@@ -2799,65 +2848,47 @@ export default function PresentialSalesPage() {
           </div>
 
           {/* Detalle del Pago Seleccionado */}
-          <div className="bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs min-h-[92px] flex flex-col justify-center">
+          <div className="bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs min-h-[76px] flex flex-col justify-center">
             
             {/* EFECTIVO */}
             {paymentMethod === 'Efectivo' && (
               <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-gray-400 shrink-0">Recibido: $</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-gray-300 font-semibold text-sm shrink-0">Efectivo $</span>
                   <Input
                     type="number"
-                    placeholder="Monto entregado por cliente"
+                    min="0"
+                    placeholder="0"
                     value={receivedAmount}
                     onChange={e => setReceivedAmount(e.target.value)}
-                    className="bg-gray-900 border-gray-800 text-xs h-8 text-white"
+                    className="w-32 h-9 !text-lg md:!text-lg font-extrabold text-right bg-gray-900 border-gray-800 text-white px-2.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                 </div>
-                {parseFloat(receivedAmount) >= total && (
-                  <div className="text-green-500 font-bold text-center">
-                    Vuelto a entregar: ${changeAmount.toLocaleString('es-CL')}
-                  </div>
-                )}
+                <div className="flex items-center justify-between text-green-400 font-bold text-sm border-t border-gray-800/60 pt-1.5">
+                  <span>Vuelto</span>
+                  <span>${(parseFloat(receivedAmount) >= total ? changeAmount : 0).toLocaleString('es-CL')}</span>
+                </div>
               </div>
             )}
 
             {/* TARJETA */}
             {paymentMethod === 'Tarjeta' && (
-              <div className="text-center py-2 space-y-1">
-                <div className="flex items-center justify-center gap-2 text-pink-400 font-semibold text-xs">
-                  <CreditCard className="w-4 h-4" />
-                  <span>Cobro con Tarjeta</span>
-                </div>
-                <p className="text-[11px] text-gray-400">
-                  Cobrar <strong className="text-white">${total.toLocaleString('es-CL')}</strong> externamente en la máquina POS Point.
-                </p>
+              <div className="text-center py-2">
+                <span className="text-pink-400 font-semibold text-sm">Cobro con Tarjeta</span>
               </div>
             )}
 
             {/* TRANSFERENCIA */}
             {paymentMethod === 'Transferencia' && (
-              <div className="text-center py-2 space-y-1">
-                <div className="flex items-center justify-center gap-2 text-pink-400 font-semibold text-xs">
-                  <Landmark className="w-4 h-4" />
-                  <span>Pago por Transferencia</span>
-                </div>
-                <p className="text-[11px] text-gray-400">
-                  Venta presencial pagada mediante transferencia bancaria.
-                </p>
+              <div className="text-center py-2">
+                <span className="text-pink-400 font-semibold text-sm">Pago con Transferencia</span>
               </div>
             )}
 
             {/* POR PAGAR */}
             {paymentMethod === 'Por Pagar' && (
-              <div className="text-center py-2 space-y-1">
-                <div className="flex items-center justify-center gap-2 text-amber-400 font-semibold text-xs">
-                  <Clock className="w-4 h-4" />
-                  <span>Pedido Por Pagar</span>
-                </div>
-                <p className="text-[11px] text-gray-400">
-                  El pedido quedará registrado pendiente de cobro posterior.
-                </p>
+              <div className="text-center py-2">
+                <span className="text-amber-400 font-semibold text-sm">Pedido por Pagar</span>
               </div>
             )}
           </div>
