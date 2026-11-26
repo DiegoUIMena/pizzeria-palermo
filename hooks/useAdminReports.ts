@@ -204,27 +204,41 @@ export function useAdminReports(): UseAdminReportsReturn {
       }
     })
 
+    const getDeliveryMinutes = (o: Order): number | null => {
+      const esDelivery = o.tipoEntrega === 'Delivery' || Number((o as any).valorDelivery || 0) > 0
+      if (!esDelivery) return null
+      if (typeof o.deliveryDurationSeconds === 'number' && Number.isFinite(o.deliveryDurationSeconds) && o.deliveryDurationSeconds >= 0) {
+        return o.deliveryDurationSeconds / 60
+      }
+      const deliveryStarted = toDate(o.deliveryStartedAt || o.timestamps?.deliveryStarted)
+      const delivered = toDate(o.deliveryCompletedAt || o.timestamps?.delivered)
+      if (deliveryStarted && delivered && delivered.getTime() >= deliveryStarted.getTime()) {
+        return (delivered.getTime() - deliveryStarted.getTime()) / 60000
+      }
+      return null
+    }
+
     orders.forEach(o => {
       if (!isOrderPaid(o)) return
       const created = toDate(o.timestamps?.created)
       if (!created) return
-      const delivered = toDate(o.timestamps?.delivered)
+      const deliveryMinutes = getDeliveryMinutes(o)
       const isFirst = firstOrderDate[o.userId]?.getTime() === created.getTime()
       // Periodo actual
       if (created >= startCurrent) {
         ventasActual += o.total || 0
         pedidosActual++
         if (isFirst) clientesNuevosActual++
-        if (delivered) {
-          totalTiempoEntregaActual += Math.max(0, (delivered.getTime() - created.getTime()) / 60000)
+        if (deliveryMinutes !== null) {
+          totalTiempoEntregaActual += deliveryMinutes
           entregadosActual++
         }
       } else if (created >= startPrev && created <= endPrev) {
         ventasPrev += o.total || 0
         pedidosPrev++
         if (isFirst) clientesNuevosPrev++
-        if (delivered) {
-          totalTiempoEntregaPrev += Math.max(0, (delivered.getTime() - created.getTime()) / 60000)
+        if (deliveryMinutes !== null) {
+          totalTiempoEntregaPrev += deliveryMinutes
           entregadosPrev++
         }
       }
@@ -247,7 +261,7 @@ export function useAdminReports(): UseAdminReportsReturn {
       ticketCrecimiento: parseFloat(growth(ticketActual, ticketPrev).toFixed(1)),
       clientesNuevos: clientesNuevosActual,
       clientesCrecimiento: parseFloat(growth(clientesNuevosActual, clientesNuevosPrev).toFixed(1)),
-      tiempoEntrega: parseFloat(tiempoActual.toFixed(0)),
+      tiempoEntrega: parseFloat(tiempoActual.toFixed(1)),
       tiempoEntregaCrecimiento: parseFloat(growth(tiempoActual, tiempoPrev).toFixed(1)),
     }
   }, [orders])

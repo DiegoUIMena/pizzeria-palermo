@@ -109,6 +109,15 @@ interface Pedido {
   tiempoEstimadoMinutos?: number
   tiempoEstimadoInicio?: string
   tiempoEstimadoFin?: string
+  deliveryStartedAt?: string
+  deliveryCompletedAt?: string
+  deliveryDurationSeconds?: number
+  timestamps?: {
+    created?: string
+    ready?: string
+    deliveryStarted?: string
+    delivered?: string
+  }
   notas?: string
   valorDelivery?: number
   requiereVuelto?: boolean
@@ -216,6 +225,24 @@ function esPedidoDiaAnterior(fechaCreacionStr?: string): boolean {
 const TIEMPOS_STORAGE_KEY = 'admin_pedidos_tiempos'
 const CUENTAS_STORAGE_KEY = 'admin_pedidos_cuentas'
 const ULTIMO_UPDATE_KEY = 'admin_pedidos_ultimo_update'
+const DELIVERY_STARTS_STORAGE_KEY = 'admin_pedidos_delivery_starts'
+
+function formatDeliveryStopwatch(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds))
+  const hours = Math.floor(safe / 3600)
+  const mins = Math.floor((safe % 3600) / 60)
+  const secs = safe % 60
+  if (hours > 0) {
+    return `${hours}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+  }
+  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
+}
+
+function parseIsoMs(value?: string | null): number | null {
+  if (!value) return null
+  const ms = Date.parse(value)
+  return Number.isFinite(ms) ? ms : null
+}
 
 export default function AdminPedidos() {
   const [filtroEstado, setFiltroEstado] = useState("activos")
@@ -226,6 +253,20 @@ export default function AdminPedidos() {
   const [pedidosNuevosSinAtender, setPedidosNuevosSinAtender] = useState<Set<string>>(new Set())
   const [pedidosConPocoTiempo, setPedidosConPocoTiempo] = useState<Set<string>>(new Set())
   const [pedidosConFaltaPago, setPedidosConFaltaPago] = useState<Set<string>>(new Set())
+  const [pedidosConFaltaRepartidor, setPedidosConFaltaRepartidor] = useState<Set<string>>(new Set())
+  // Cronómetro de delivery: timestamp (ms) de inicio cuando pasa a "En camino"
+  const [deliveryStartTimes, setDeliveryStartTimes] = useState<Record<string, number>>(() => {
+    if (typeof window === 'undefined') return {}
+    try {
+      const raw = localStorage.getItem(DELIVERY_STARTS_STORAGE_KEY)
+      return raw ? JSON.parse(raw) : {}
+    } catch {
+      return {}
+    }
+  })
+  const [deliveryNowMs, setDeliveryNowMs] = useState<number>(() => Date.now())
+  // Animación al presionar "Entregado" en pedidos de delivery
+  const [deliveryCompletedAnim, setDeliveryCompletedAnim] = useState<Record<string, { durationSeconds: number; arrived: boolean }>>({})
   
   // Estado para el modal de impresión
   const [modalImpresionAbierto, setModalImpresionAbierto] = useState(false)
@@ -321,11 +362,56 @@ export default function AdminPedidos() {
     pedidosNotificadosRef.current.delete(pedidoId);
   }, [detenerAudiosInmediatamente]);
   
+  // Sincronizar timestamps de inicio de delivery desde Firestore y ticker de 1s
+  useEffect(() => {
+    const updates: Record<string, number> = {}
+    let hasChanges = false
+    pedidos.forEach(p => {
+      const esDelivery = p.tipoEntrega === "Delivery" || Number(p.valorDelivery || 0) > 0
+      if (!esDelivery) return
+      if (p.estado === "En camino") {
+        const remoteMs =
+          parseIsoMs(p.deliveryStartedAt) ??
+          parseIsoMs(p.timestamps?.deliveryStarted) ??
+          parseIsoMs(p.timestamps?.ready)
+        if (remoteMs && !deliveryStartTimes[p.documentId]) {
+          updates[p.documentId] = remoteMs
+          hasChanges = true
+        }
+      }
+    })
+    if (hasChanges) {
+      setDeliveryStartTimes(prev => {
+        const next = { ...prev, ...updates }
+        try {
+          localStorage.setItem(DELIVERY_STARTS_STORAGE_KEY, JSON.stringify(next))
+        } catch {}
+        return next
+      })
+    }
+  }, [pedidos, deliveryStartTimes])
+
+  useEffect(() => {
+    const hasActiveDelivery = pedidos.some(
+      p => (p.tipoEntrega === "Delivery" || Number(p.valorDelivery || 0) > 0) && p.estado === "En camino"
+    )
+    if (!hasActiveDelivery) return
+    setDeliveryNowMs(Date.now())
+    const interval = setInterval(() => {
+      setDeliveryNowMs(Date.now())
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [pedidos])
+
   // Función para actualizar estado con atención automática y feedback instantáneo
   const actualizarEstado = useCallback(async (pedidoId: string, nuevoEstado: Pedido['estado']) => {
+    const pedidoActual = pedidos.find(p => p.documentId === pedidoId);
+    const esDelivery = Boolean(
+      pedidoActual && (pedidoActual.tipoEntrega === "Delivery" || Number(pedidoActual.valorDelivery || 0) > 0)
+    );
+
     // 🛡️ VERIFICACIÓN: Si se presiona "Entregado", verificar que no quede como "Por Pagar"
     if (nuevoEstado === "Entregado") {
-      const pedidoActual = pedidos.find(p => p.documentId === pedidoId);
       if (pedidoActual && (pedidoActual.metodoPago === "Por Pagar" || !pedidoActual.metodoPago)) {
         setPedidosConFaltaPago(prev => new Set(prev).add(pedidoId));
         toast({
@@ -335,10 +421,121 @@ export default function AdminPedidos() {
         });
         return;
       }
+
+      // 🛡️ VERIFICACIÓN: Si es Delivery, exigir repartidor seleccionado antes de marcar como Entregado
+      if (esDelivery) {
+        const tieneRepartidor = Boolean(
+          pedidoActual?.repartidorId ||
+          pedidoActual?.repartidorIniciales ||
+          pedidoActual?.repartidorNombre
+        );
+        if (!tieneRepartidor) {
+          // Reiniciar animación si ya estaba activa y disparar transición a rojo -> color original
+          setPedidosConFaltaRepartidor(prev => {
+            const next = new Set(prev);
+            next.delete(pedidoId);
+            return next;
+          });
+          if (typeof window !== 'undefined') {
+            requestAnimationFrame(() => {
+              setPedidosConFaltaRepartidor(prev => new Set(prev).add(pedidoId));
+              setTimeout(() => {
+                setPedidosConFaltaRepartidor(prev => {
+                  const next = new Set(prev);
+                  next.delete(pedidoId);
+                  return next;
+                });
+              }, 1450);
+            });
+          }
+          toast({
+            title: "Repartidor requerido",
+            description: "Debes seleccionar un repartidor en el botón de delivery antes de marcar este pedido como Entregado.",
+            variant: "destructive"
+          });
+          return;
+        }
+      }
     }
 
     // 🚀 Marcar el pedido como atendido INMEDIATAMENTE (feedback visual)
     marcarPedidoAtendido(pedidoId);
+
+    // 🛵 Lógica especial para Delivery: inicio de cronómetro al pasar a "En camino"
+    let extraOptions: { deliveryStartedAt?: string; deliveryDurationSeconds?: number; delayHideMs?: number } | undefined;
+
+    if (esDelivery && nuevoEstado === "En camino") {
+      const nowMs = Date.now();
+      const startedIso = new Date(nowMs).toISOString();
+      extraOptions = { deliveryStartedAt: startedIso };
+
+      setDeliveryStartTimes(prev => {
+        const next = { ...prev, [pedidoId]: nowMs };
+        try {
+          localStorage.setItem(DELIVERY_STARTS_STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      setDeliveryNowMs(nowMs);
+
+      // Desaparece el tiempo restante configurado en la barra de progreso
+      setCuentasRegresivas(prev => {
+        const next = { ...prev };
+        delete next[pedidoId];
+        return next;
+      });
+      setPedidosConPocoTiempo(prev => {
+        const nuevos = new Set(prev);
+        nuevos.delete(pedidoId);
+        return nuevos;
+      });
+    }
+
+    // 🛵 Lógica especial para Delivery: detener cronómetro, registrar tiempo y disparar animación al pasar a "Entregado"
+    if (esDelivery && nuevoEstado === "Entregado") {
+      const nowMs = Date.now();
+      const startMs =
+        deliveryStartTimes[pedidoId] ??
+        parseIsoMs(pedidoActual?.deliveryStartedAt) ??
+        parseIsoMs(pedidoActual?.timestamps?.deliveryStarted) ??
+        parseIsoMs(pedidoActual?.timestamps?.ready);
+
+      const durationSeconds = startMs ? Math.max(0, Math.floor((nowMs - startMs) / 1000)) : 0;
+      const startIso = startMs ? new Date(startMs).toISOString() : undefined;
+
+      extraOptions = {
+        deliveryDurationSeconds: durationSeconds,
+        ...(startIso ? { deliveryStartedAt: startIso } : {}),
+      };
+
+      // Bloquear botón durante la animación + guardado
+      setBotonesEnProceso(prev => new Set(prev).add(pedidoId));
+
+      // 1. Detener cronómetro y disparar desplazamiento de la moto hacia el cronómetro (1450ms)
+      setDeliveryCompletedAnim(prev => ({
+        ...prev,
+        [pedidoId]: { durationSeconds, arrived: false },
+      }));
+
+      // 2. Justo al llegar la moto al cronómetro, transformar el reloj de aguja en check animado
+      await new Promise(resolve => setTimeout(resolve, 1380));
+      setDeliveryCompletedAnim(prev =>
+        prev[pedidoId] ? { ...prev, [pedidoId]: { ...prev[pedidoId], arrived: true } } : prev
+      );
+
+      // 3. Pausa visual para apreciar el check animado con la moto fija al lado del cronómetro
+      await new Promise(resolve => setTimeout(resolve, 950));
+
+      // Limpiar startTime de localStorage tras finalizar
+      setDeliveryStartTimes(prev => {
+        const next = { ...prev };
+        delete next[pedidoId];
+        try {
+          localStorage.setItem(DELIVERY_STARTS_STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
     
     // 🚀 Limpiar estados locales INMEDIATAMENTE para feedback instantáneo
     if (nuevoEstado === "Entregado" || nuevoEstado === "Cancelado") {
@@ -366,11 +563,13 @@ export default function AdminPedidos() {
 
     try {
       // Actualizar el estado en Firebase esperando confirmación
-      await actualizarEstadoOriginal(pedidoId, nuevoEstado);
+      await actualizarEstadoOriginal(pedidoId, nuevoEstado, extraOptions);
       if (nuevoEstado === "Entregado") {
         toast({
           title: "Pedido entregado",
-          description: "El pedido ha sido marcado como entregado y finalizado correctamente.",
+          description: esDelivery && extraOptions?.deliveryDurationSeconds !== undefined
+            ? `Pedido entregado en ${formatDeliveryStopwatch(extraOptions.deliveryDurationSeconds)}.`
+            : "El pedido ha sido marcado como entregado y finalizado correctamente.",
         });
       }
     } catch (error: any) {
@@ -386,8 +585,16 @@ export default function AdminPedidos() {
         next.delete(pedidoId);
         return next;
       });
+      if (nuevoEstado === "Entregado") {
+        setDeliveryCompletedAnim(prev => {
+          if (!prev[pedidoId]) return prev;
+          const next = { ...prev };
+          delete next[pedidoId];
+          return next;
+        });
+      }
     }
-  }, [actualizarEstadoOriginal, marcarPedidoAtendido, pedidos, toast]);
+  }, [actualizarEstadoOriginal, deliveryStartTimes, marcarPedidoAtendido, pedidos, toast]);
 
   // Función para reembolsar pedido Webpay
   const reembolsarPedidoWebpay = async (pedidoId: string) => {
@@ -1095,6 +1302,171 @@ export default function AdminPedidos() {
             transform: translateX(0);
           }
         }
+        .delivery-icon-track {
+          position: relative !important;
+          flex: 1 1 0% !important;
+          height: 100% !important;
+          min-width: 0 !important;
+          clip-path: inset(-24px -12px -24px 0px) !important;
+        }
+        .delivery-icon-mover {
+          position: absolute !important;
+          top: auto !important;
+          bottom: -8px !important;
+          left: 0%;
+          transform: translate3d(0%, 0, 0);
+          display: flex !important;
+          align-items: flex-end !important;
+          padding-bottom: 0 !important;
+          width: max-content !important;
+          height: auto !important;
+          white-space: nowrap !important;
+          will-change: left, transform !important;
+        }
+        .delivery-icon-mover img {
+          height: 58px !important;
+          width: auto !important;
+          max-width: none !important;
+          flex-shrink: 0 !important;
+        }
+        @keyframes deliveryEnterFromLeft {
+          0% {
+            left: 0%;
+            transform: translate3d(-115%, 0, 0);
+            opacity: 0.35;
+          }
+          100% {
+            left: 0%;
+            transform: translate3d(0%, 0, 0);
+            opacity: 1;
+          }
+        }
+        .delivery-icon-mover.delivery-icon-enter {
+          animation: deliveryEnterFromLeft 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+        }
+        @keyframes deliverySlideToTimer {
+          0% {
+            left: 0%;
+            transform: translate3d(0%, 0, 0);
+          }
+          100% {
+            left: 100%;
+            transform: translate3d(-100%, 0, 0);
+          }
+        }
+        .delivery-icon-mover.delivery-icon-sliding {
+          animation: deliverySlideToTimer 1450ms cubic-bezier(0.22, 0.88, 0.24, 1) forwards !important;
+        }
+        @keyframes deliveryCheckPop {
+          0% {
+            opacity: 0;
+            transform: scale(0.35) rotate(-25deg);
+          }
+          55% {
+            opacity: 1;
+            transform: scale(1.22) rotate(6deg);
+          }
+          78% {
+            transform: scale(0.92) rotate(-2deg);
+          }
+          100% {
+            opacity: 1;
+            transform: scale(1) rotate(0deg);
+          }
+        }
+        @keyframes deliveryCheckStroke {
+          0% {
+            stroke-dashoffset: 24;
+          }
+          100% {
+            stroke-dashoffset: 0;
+          }
+        }
+        .delivery-check-pop {
+          animation: deliveryCheckPop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+          transform-origin: center center !important;
+        }
+        .delivery-check-path {
+          stroke-dasharray: 24 !important;
+          stroke-dashoffset: 24;
+          animation: deliveryCheckStroke 380ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards !important;
+        }
+        @keyframes deliveryBarFadeIn {
+          0% {
+            opacity: 0;
+            transform: scale(0.98);
+          }
+          100% {
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+        .delivery-bar-enter {
+          animation: deliveryBarFadeIn 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+        }
+        @keyframes deliveryRoadBump {
+          0% {
+            transform: translateY(0px) rotate(0deg);
+          }
+          14% {
+            transform: translateY(-2.5px) rotate(-1.4deg);
+          }
+          28% {
+            transform: translateY(0.5px) rotate(0.6deg);
+          }
+          42% {
+            transform: translateY(-1.5px) rotate(-0.8deg);
+          }
+          55% {
+            transform: translateY(0px) rotate(0.4deg);
+          }
+          68% {
+            transform: translateY(-3px) rotate(-1.8deg);
+          }
+          82% {
+            transform: translateY(0.8px) rotate(0.9deg);
+          }
+          92% {
+            transform: translateY(-1px) rotate(-0.4deg);
+          }
+          100% {
+            transform: translateY(0px) rotate(0deg);
+          }
+        }
+        .delivery-driving-motion {
+          transform-origin: center bottom !important;
+          animation: deliveryRoadBump 1.15s ease-in-out infinite !important;
+          will-change: transform !important;
+        }
+        @keyframes missingDriverFlash {
+          0% {
+            background-color: #22c55e;
+            border-color: #16a34a;
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+            transform: scale(1);
+          }
+          22% {
+            background-color: #dc2626;
+            border-color: #b91c1c;
+            box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.45);
+            transform: scale(1.06);
+          }
+          55% {
+            background-color: #dc2626;
+            border-color: #b91c1c;
+            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.3);
+            transform: scale(1.03);
+          }
+          100% {
+            background-color: #22c55e;
+            border-color: #16a34a;
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+            transform: scale(1);
+          }
+        }
+        .animate-missing-driver {
+          animation: missingDriverFlash 1400ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+        }
         @keyframes popoverPaymentIn {
           0% {
             opacity: 0;
@@ -1344,11 +1716,30 @@ export default function AdminPedidos() {
                       })()}
                     </span>
                     {(pedido.tipoEntrega === 'Delivery' || Number(pedido.valorDelivery || 0) > 0) ? (
-                      <Truck
-                        className="w-7 h-7 md:w-8 md:h-8 lg:w-9 lg:h-9 text-pink-500 shrink-0"
-                        strokeWidth={2.2}
+                      <div
+                        className="relative inline-flex h-12 md:h-14 lg:h-14 -my-2 shrink-0 select-none pointer-events-none"
+                        role="img"
                         aria-label="Delivery"
-                      />
+                      >
+                        <img
+                          src="/iconos/reparto.webp"
+                          alt="Delivery"
+                          className="h-full w-auto object-contain opacity-0"
+                        />
+                        <div
+                          className="absolute inset-0 bg-pink-500"
+                          style={{
+                            maskImage: "url('/iconos/reparto.webp')",
+                            WebkitMaskImage: "url('/iconos/reparto.webp')",
+                            maskSize: "contain",
+                            WebkitMaskSize: "contain",
+                            maskRepeat: "no-repeat",
+                            WebkitMaskRepeat: "no-repeat",
+                            maskPosition: "center",
+                            WebkitMaskPosition: "center",
+                          }}
+                        />
+                      </div>
                     ) : (
                       <Store
                         className="w-7 h-7 md:w-8 md:h-8 lg:w-9 lg:h-9 text-gray-700 dark:text-gray-200 shrink-0"
@@ -1569,45 +1960,181 @@ export default function AdminPedidos() {
                         })()
                       )}
                     </div>
-                    {/* Solo mostrar cuenta regresiva si el pedido no está entregado o cancelado */}
-                    {cuentasRegresivas[pedido.documentId] !== undefined && !["Entregado", "Cancelado"].includes(pedido.estado) && (
-                      <>
-                        {(() => {
-                          const tiempoRestante = cuentasRegresivas[pedido.documentId]
-                          const rawTiempo = tiemposEstimados[pedido.documentId] || pedido.tiempoEstimadoMinutos || 0
-                          const tiempoTotal = rawTiempo > 120 ? rawTiempo : rawTiempo * 60 // garantizar que siempre esté en segundos
-                          const porcentaje = tiempoTotal > 0 ? Math.max(0, Math.min(100, (tiempoRestante / tiempoTotal) * 100)) : 0
-                          const esTiempoCritico = pedidosConPocoTiempo.has(pedido.documentId)
-                          
+                    {/* Barra de Delivery (en camino o entregado con tiempo registrado) o Cuenta Regresiva normal */}
+                    {(() => {
+                      const esDeliveryPedido = pedido.tipoEntrega === "Delivery" || Number(pedido.valorDelivery || 0) > 0;
+                      const animState = deliveryCompletedAnim[pedido.documentId];
+                      const tieneDuracionGuardada = typeof pedido.deliveryDurationSeconds === 'number' && Number.isFinite(pedido.deliveryDurationSeconds);
+                      const mostrarBarraDelivery =
+                        esDeliveryPedido &&
+                        (pedido.estado === "En camino" || Boolean(animState) || (pedido.estado === "Entregado" && tieneDuracionGuardada));
+
+                      if (mostrarBarraDelivery) {
+                        const esEntregado = pedido.estado === "Entregado" || Boolean(animState);
+                        let elapsedSeconds = 0;
+                        if (animState) {
+                          elapsedSeconds = animState.durationSeconds;
+                        } else if (pedido.estado === "Entregado" && tieneDuracionGuardada) {
+                          elapsedSeconds = pedido.deliveryDurationSeconds!;
+                        } else {
+                          const startMs =
+                            deliveryStartTimes[pedido.documentId] ??
+                            parseIsoMs(pedido.deliveryStartedAt) ??
+                            parseIsoMs(pedido.timestamps?.deliveryStarted) ??
+                            parseIsoMs(pedido.timestamps?.ready);
+                          elapsedSeconds = startMs ? Math.max(0, Math.floor((deliveryNowMs - startMs) / 1000)) : 0;
+                        }
+
+                        const moverClass = animState
+                          ? "delivery-icon-mover delivery-icon-sliding"
+                          : "delivery-icon-mover delivery-icon-enter";
+
+                        const esCompletadoFinal = pedido.estado === "Entregado" && !animState;
+
+                        if (esCompletadoFinal) {
                           return (
                             <div className="space-y-2">
-                              {/* Barra de progreso */}
-                              <div className={`relative h-12 rounded-lg overflow-hidden shadow-inner border transition-colors duration-300 ${
-                                esTiempoCritico 
-                                  ? "bg-red-950/20 border-red-500/80 dark:border-red-500/80" 
-                                  : "bg-gray-200 dark:bg-gray-800 border-gray-300 dark:border-gray-700"
-                              }`}>
-                                {/* Barra de progreso que se vacía */}
-                                <div 
-                                  className={`absolute top-0 left-0 h-full transition-[width] duration-500 ease-out ${
-                                    esTiempoCritico 
-                                      ? "bg-gradient-to-r from-red-600 to-red-700" 
-                                      : "bg-gray-600 dark:bg-zinc-700"
-                                  }`}
-                                  style={{ width: `${porcentaje}%` }}
-                                />
-                                {/* Texto del tiempo sobre la barra */}
-                                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                  <span className="font-mono text-2xl font-bold text-white z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
-                                    {formatearTiempo(tiempoRestante)}
-                                  </span>
+                              <div className="relative h-10 px-2 flex items-center justify-end">
+                                <div
+                                  className="shrink-0 flex items-center gap-1.5 pr-1 font-mono text-xl font-bold tracking-tight text-gray-900 dark:text-white"
+                                  title={`Tiempo de entrega registrado: ${formatDeliveryStopwatch(elapsedSeconds)}`}
+                                >
+                                  <svg
+                                    className="w-5 h-5 shrink-0 text-pink-500"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                  >
+                                    <circle cx="12" cy="12" r="9.5" />
+                                    <line x1="12" y1="6.5" x2="12" y2="12" />
+                                    <line x1="12" y1="12" x2="16" y2="14.5" />
+                                    <circle cx="12" cy="12" r="1" fill="currentColor" />
+                                  </svg>
+                                  <span>{formatDeliveryStopwatch(elapsedSeconds)}</span>
                                 </div>
                               </div>
                             </div>
-                          )
-                        })()}
-                      </>
-                    )}
+                          );
+                        }
+
+                        return (
+                          <div className="space-y-2">
+                            <div className="delivery-bar-enter relative h-14 rounded-lg overflow-visible bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 shadow-inner px-2 flex items-center gap-2 transition-colors duration-300">
+                              {/* Pista por donde se desliza el pictograma de reparto */}
+                              <div className="delivery-icon-track">
+                                <div className={moverClass}>
+                                  <img
+                                    src="/iconos/reparto.webp"
+                                    alt="Reparto en camino"
+                                    className={`h-[58px] w-auto object-contain object-bottom select-none pointer-events-none ${
+                                      !esEntregado ? "delivery-driving-motion" : ""
+                                    }`}
+                                  />
+                                </div>
+                              </div>
+
+                              {/* Cronómetro de entrega: reloj de aguja que se transforma en check animado al llegar la moto */}
+                              <div
+                                className="shrink-0 flex items-center gap-1.5 pr-1 font-mono text-xl font-bold tracking-tight text-gray-900 dark:text-white"
+                                title={
+                                  esEntregado
+                                    ? `Tiempo de entrega registrado: ${formatDeliveryStopwatch(elapsedSeconds)}`
+                                    : "Tiempo transcurrido desde salida a delivery"
+                                }
+                              >
+                                {animState?.arrived ? (
+                                  /* Check animado orgánico al llegar la moto */
+                                  <svg
+                                    className="delivery-check-pop w-6 h-6 shrink-0 text-emerald-500 dark:text-emerald-400"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    aria-hidden="true"
+                                  >
+                                    <circle
+                                      cx="12"
+                                      cy="12"
+                                      r="10"
+                                      fill="currentColor"
+                                      fillOpacity="0.16"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
+                                    />
+                                    <path
+                                      className="delivery-check-path"
+                                      d="M7.5 12.5L10.5 15.5L16.5 9"
+                                      stroke="currentColor"
+                                      strokeWidth="2.5"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                    />
+                                  </svg>
+                                ) : (
+                                  /* Pictograma de reloj de aguja */
+                                  <svg
+                                    className="w-5 h-5 shrink-0 text-pink-600 dark:text-pink-400"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                  >
+                                    <circle cx="12" cy="12" r="9.5" />
+                                    <line x1="12" y1="6.5" x2="12" y2="12" />
+                                    <line x1="12" y1="12" x2="16" y2="14.5" />
+                                    <circle cx="12" cy="12" r="1" fill="currentColor" />
+                                  </svg>
+                                )}
+                                <span>{formatDeliveryStopwatch(elapsedSeconds)}</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      // Solo mostrar cuenta regresiva si el pedido no está entregado o cancelado
+                      if (cuentasRegresivas[pedido.documentId] !== undefined && !["Entregado", "Cancelado"].includes(pedido.estado)) {
+                        const tiempoRestante = cuentasRegresivas[pedido.documentId]
+                        const rawTiempo = tiemposEstimados[pedido.documentId] || pedido.tiempoEstimadoMinutos || 0
+                        const tiempoTotal = rawTiempo > 120 ? rawTiempo : rawTiempo * 60 // garantizar que siempre esté en segundos
+                        const porcentaje = tiempoTotal > 0 ? Math.max(0, Math.min(100, (tiempoRestante / tiempoTotal) * 100)) : 0
+                        const esTiempoCritico = pedidosConPocoTiempo.has(pedido.documentId)
+                        
+                        return (
+                          <div className="space-y-2">
+                            {/* Barra de progreso */}
+                            <div className={`relative h-12 rounded-lg overflow-hidden shadow-inner border transition-colors duration-300 ${
+                              esTiempoCritico 
+                                ? "bg-red-950/20 border-red-500/80 dark:border-red-500/80" 
+                                : "bg-gray-200 dark:bg-gray-800 border-gray-300 dark:border-gray-700"
+                            }`}>
+                              {/* Barra de progreso que se vacía */}
+                              <div 
+                                className={`absolute top-0 left-0 h-full transition-[width] duration-500 ease-out ${
+                                  esTiempoCritico 
+                                    ? "bg-gradient-to-r from-red-600 to-red-700" 
+                                    : "bg-gray-600 dark:bg-zinc-700"
+                                }`}
+                                style={{ width: `${porcentaje}%` }}
+                              />
+                              {/* Texto del tiempo sobre la barra */}
+                              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                <span className="font-mono text-2xl font-bold text-white z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
+                                  {formatearTiempo(tiempoRestante)}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      }
+
+                      return null;
+                    })()}
                     {/* Mensaje de estado completado para pedidos finalizados */}
                     {["Entregado", "Cancelado"].includes(pedido.estado) && (
                       <div className={`font-medium text-center py-2 px-3 rounded-md ${
@@ -1674,9 +2201,11 @@ export default function AdminPedidos() {
                             type="button"
                             disabled={enviandoWhatsAppId === pedido.documentId}
                             className={`flex items-center gap-1.5 px-2.5 shadow-xs transition-all duration-200 ${
-                              menuRepartidorAbiertoId === pedido.documentId
-                                ? "bg-green-700 text-white ring-2 ring-green-400 ring-offset-1"
-                                : "bg-green-500 text-white hover:bg-green-600"
+                              pedidosConFaltaRepartidor.has(pedido.documentId)
+                                ? "animate-missing-driver text-white"
+                                : menuRepartidorAbiertoId === pedido.documentId
+                                  ? "bg-green-700 text-white ring-2 ring-green-400 ring-offset-1"
+                                  : "bg-green-500 text-white hover:bg-green-600"
                             }`}
                             title={
                               pedido.repartidorIniciales

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Order, getAllOrders, updateOrderStatus, listenToRecentOrders } from '../lib/orders'
+import { Order, getAllOrders, updateOrderStatus, listenToRecentOrders, type UpdateOrderStatusExtraData } from '../lib/orders'
 
 function formatOrderCreatedAt(order: Order): string {
   const createdRaw: any = (order as any)?.timestamps?.created
@@ -80,6 +80,9 @@ export const useAdminOrders = (estadoFiltro?: string) => {
   
   // Guardar el estado optimista localmente para evitar "rebotes"
   const pendingUpdates = useRef<Record<string, Order['estado']>>({})
+  // Pedidos recién entregados que permanecen brevemente visibles para mostrar la animación de delivery
+  const delayedHideIds = useRef<Set<string>>(new Set())
+  const delayedHideData = useRef<Record<string, Partial<Order>>>({})
 
   // Función para cargar pedidos iniciales (solo para refetch manual)
   const loadOrders = useCallback(async () => {
@@ -112,6 +115,11 @@ export const useAdminOrders = (estadoFiltro?: string) => {
       let finalOrders = updatedOrders.map(order => {
         const orderId = order.id!
 
+        // Si el pedido está en animación de entrega diferida, mantener sus datos optimistas
+        if (delayedHideIds.current.has(orderId)) {
+          return { ...order, ...(delayedHideData.current[orderId] || {}), estado: "Entregado" as const }
+        }
+
         // Si el pedido ya fue registrado localmente como entregado, asegurar estado inactivo
         if (entregadosCache[orderId]) {
           return { ...order, estado: "Entregado" as const }
@@ -133,10 +141,12 @@ export const useAdminOrders = (estadoFiltro?: string) => {
       })
 
       // 2. Si el filtro actual es "activos", excluir inactivos y los registrados en caché de entregados
+      //    (excepto los que están en animación de entrega diferida)
       if (!estadoFiltro || estadoFiltro === 'activos') {
         const estadosActivos = ['Pendiente', 'En preparación', 'En camino', 'Pedido Listo']
         finalOrders = finalOrders.filter(o => 
-          estadosActivos.includes(o.estado) && !entregadosCache[o.id!]
+          delayedHideIds.current.has(o.id!) ||
+          (estadosActivos.includes(o.estado) && !entregadosCache[o.id!])
         )
       }
 
@@ -148,28 +158,77 @@ export const useAdminOrders = (estadoFiltro?: string) => {
   }, [estadoFiltro]) // Re-ejecutar cuando cambie el filtro
 
   // Función para actualizar estado de un pedido con Optimistic Update y Persistencia Garantizada
-  const actualizarEstado = async (pedidoId: string, nuevoEstado: Order['estado']) => {
+  const actualizarEstado = async (
+    pedidoId: string,
+    nuevoEstado: Order['estado'],
+    options?: UpdateOrderStatusExtraData & { delayHideMs?: number }
+  ) => {
     try {
       // 🚀 OPTIMISTIC UPDATE: Actualizar UI inmediatamente
       pendingUpdates.current[pedidoId] = nuevoEstado
+      const delayHideMs = nuevoEstado === "Entregado" && options?.delayHideMs ? options.delayHideMs : 0
+
       if (nuevoEstado === "Entregado") {
-        registrarEntregadoEnCache(pedidoId)
+        if (delayHideMs > 0) {
+          delayedHideIds.current.add(pedidoId)
+          delayedHideData.current[pedidoId] = {
+            estado: "Entregado",
+            ...(typeof options?.deliveryDurationSeconds === 'number'
+              ? { deliveryDurationSeconds: options.deliveryDurationSeconds }
+              : {}),
+            ...(options?.deliveryStartedAt ? { deliveryStartedAt: options.deliveryStartedAt } : {}),
+            deliveryCompletedAt: new Date().toISOString(),
+          }
+        } else {
+          registrarEntregadoEnCache(pedidoId)
+        }
       }
       
       setPedidos(prevPedidos => {
-        let next = prevPedidos.map(pedido => 
-          pedido.id === pedidoId ? { ...pedido, estado: nuevoEstado } : pedido
-        )
-        // Ocultar inmediatamente de la lista si pasó a inactivo
-        if (!estadoFiltro || estadoFiltro === 'activos') {
+        let next = prevPedidos.map(pedido => {
+          if (pedido.id !== pedidoId) return pedido
+          const updated: Order = { ...pedido, estado: nuevoEstado }
+          if (nuevoEstado === "En camino" && options?.deliveryStartedAt) {
+            updated.deliveryStartedAt = options.deliveryStartedAt
+            updated.timestamps = {
+              ...updated.timestamps,
+              deliveryStarted: options.deliveryStartedAt,
+            }
+          }
+          if (nuevoEstado === "Entregado") {
+            if (typeof options?.deliveryDurationSeconds === 'number') {
+              updated.deliveryDurationSeconds = options.deliveryDurationSeconds
+            }
+            updated.deliveryCompletedAt = new Date().toISOString()
+          }
+          return updated
+        })
+        // Ocultar inmediatamente de la lista si pasó a inactivo (salvo si tiene animación diferida)
+        if ((!estadoFiltro || estadoFiltro === 'activos') && delayHideMs === 0) {
           const estadosActivos = ['Pendiente', 'En preparación', 'En camino', 'Pedido Listo']
-          next = next.filter(o => estadosActivos.includes(o.estado))
+          next = next.filter(o => estadosActivos.includes(o.estado) || delayedHideIds.current.has(o.id!))
         }
         return next
       })
       
       // Actualizar en el servidor esperando confirmación real
-      await updateOrderStatus(pedidoId, nuevoEstado)
+      await updateOrderStatus(pedidoId, nuevoEstado, options)
+
+      // Si había delay de ocultamiento para mostrar la animación, retirar de activos al terminar
+      if (delayHideMs > 0) {
+        setTimeout(() => {
+          delayedHideIds.current.delete(pedidoId)
+          delete delayedHideData.current[pedidoId]
+          registrarEntregadoEnCache(pedidoId)
+          setPedidos(prevPedidos => {
+            if (!estadoFiltro || estadoFiltro === 'activos') {
+              const estadosActivos = ['Pendiente', 'En preparación', 'En camino', 'Pedido Listo']
+              return prevPedidos.filter(o => estadosActivos.includes(o.estado) || delayedHideIds.current.has(o.id!))
+            }
+            return prevPedidos
+          })
+        }, delayHideMs)
+      }
 
       // Limpiar pendingUpdate tras confirmación exitosa
       delete pendingUpdates.current[pedidoId]
@@ -306,6 +365,10 @@ export const useFormattedAdminOrders = (estadoFiltro?: string) => {
       tiempoEstimadoMinutos: order.tiempoEstimadoMinutos,
       tiempoEstimadoInicio: order.tiempoEstimadoInicio,
       tiempoEstimadoFin: order.tiempoEstimadoFin,
+      deliveryStartedAt: order.deliveryStartedAt || order.timestamps?.deliveryStarted,
+      deliveryCompletedAt: order.deliveryCompletedAt || order.timestamps?.delivered,
+      deliveryDurationSeconds: order.deliveryDurationSeconds,
+      timestamps: order.timestamps,
       notas: order.notas,
       repartidorId: order.repartidorId || (order as any).repartidor?.id,
       repartidorNombre: order.repartidorNombre || (order as any).repartidor?.nombre,

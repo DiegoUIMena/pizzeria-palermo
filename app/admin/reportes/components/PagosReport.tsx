@@ -6,12 +6,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { CreditCard, Banknote, Building, Receipt, RefreshCcw, Loader2, Globe, Store, Calendar, Printer, DollarSign, Truck, ClipboardList, Eye, EyeOff, Check, ChevronDown } from "lucide-react"
+import { CreditCard, Banknote, Building, Receipt, RefreshCcw, Loader2, Globe, Store, Calendar, Printer, DollarSign, Truck, ClipboardList, Eye, EyeOff, Check, ChevronDown, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { getFunctions, httpsCallable } from "firebase/functions"
-import { doc, getDoc, setDoc } from "firebase/firestore"
-import { db } from "@/lib/firebase"
+import { doc, getDoc, setDoc, deleteDoc } from "firebase/firestore"
+import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth"
+import { db, auth } from "@/lib/firebase"
 import { toast } from "@/hooks/use-toast"
+import { useAuth } from "@/app/context/AuthContext"
 import ComandaModal from "@/app/admin/components/ComandaModal"
 
 interface PagosReportProps {
@@ -347,6 +349,9 @@ const getPeriodoLabel = (p: string, customDate?: string) => {
 export default function PagosReport({ orders }: PagosReportProps) {
   // Filtros: Por defecto día actual, fecha de hoy y todos los métodos
   const [periodoFilter, setPeriodoFilter] = useState<string>("dia")
+  const { user } = useAuth()
+  const isAdmin = user?.role === "admin"
+
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateStr())
   const [metodoFilter, setMetodoFilter] = useState<string>("todos")
   const [refunding, setRefunding] = useState<string | null>(null)
@@ -357,6 +362,142 @@ export default function PagosReport({ orders }: PagosReportProps) {
   const [openMetodo, setOpenMetodo] = useState<boolean>(false)
   const periodoRef = useRef<HTMLDivElement>(null)
   const metodoRef = useRef<HTMLDivElement>(null)
+
+  // Selección y eliminación definitiva de registros (exclusivo Administrador)
+  const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set())
+  const [deletedOrderIds, setDeletedOrderIds] = useState<Set<string>>(new Set())
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([])
+  const [passwordModalState, setPasswordModalState] = useState<"closed" | "open" | "closing">("closed")
+  const [adminPassword, setAdminPassword] = useState<string>("")
+  const [passwordError, setPasswordError] = useState<string | null>(null)
+  const [isDeletingOrders, setIsDeletingOrders] = useState<boolean>(false)
+  const passwordInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (passwordModalState === "open") {
+      const t = setTimeout(() => {
+        passwordInputRef.current?.focus()
+      }, 60)
+      return () => clearTimeout(t)
+    }
+  }, [passwordModalState])
+
+  useEffect(() => {
+    if (passwordModalState === "closed") return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isDeletingOrders) {
+        closeDeleteModal()
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [passwordModalState, isDeletingOrders])
+
+  const openDeleteModal = (ids: string[]) => {
+    if (!isAdmin || ids.length === 0) return
+    setPendingDeleteIds(ids)
+    setAdminPassword("")
+    setPasswordError(null)
+    setPasswordModalState("open")
+  }
+
+  const closeDeleteModal = () => {
+    if (isDeletingOrders) return
+    setPasswordModalState("closing")
+    setTimeout(() => {
+      setPasswordModalState("closed")
+      setAdminPassword("")
+      setPasswordError(null)
+      setPendingDeleteIds([])
+    }, 220)
+  }
+
+  const toggleSelectOrder = (orderId: string) => {
+    setSelectedOrderIds(prev => {
+      const next = new Set(prev)
+      if (next.has(orderId)) next.delete(orderId)
+      else next.add(orderId)
+      return next
+    })
+  }
+
+  const handleConfirmDelete = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!isAdmin || pendingDeleteIds.length === 0 || isDeletingOrders) return
+
+    const currentUser = auth.currentUser
+    if (!currentUser || !currentUser.email) {
+      setPasswordError("Sesión de administrador no disponible.")
+      return
+    }
+
+    if (!adminPassword.trim()) {
+      setPasswordError("Ingresa la contraseña.")
+      passwordInputRef.current?.focus()
+      return
+    }
+
+    setIsDeletingOrders(true)
+    setPasswordError(null)
+
+    try {
+      // 1. Verificar contraseña del administrador actual con Firebase Auth
+      const credential = EmailAuthProvider.credential(currentUser.email, adminPassword)
+      await reauthenticateWithCredential(currentUser, credential)
+
+      // 2. Eliminar definitivamente los registros seleccionados en Firestore
+      await Promise.all(
+        pendingDeleteIds.map((orderId) => deleteDoc(doc(db, "orders", orderId)))
+      )
+
+      // 3. Ocultar inmediatamente de la UI y limpiar selección
+      setDeletedOrderIds(prev => {
+        const next = new Set(prev)
+        pendingDeleteIds.forEach(id => next.add(id))
+        return next
+      })
+      setSelectedOrderIds(prev => {
+        const next = new Set(prev)
+        pendingDeleteIds.forEach(id => next.delete(id))
+        return next
+      })
+
+      const count = pendingDeleteIds.length
+      toast({
+        title: count === 1 ? "Registro eliminado" : "Registros eliminados",
+        description:
+          count === 1
+            ? "El pedido fue eliminado definitivamente de la base de datos."
+            : `${count} pedidos fueron eliminados definitivamente de la base de datos.`,
+      })
+
+      setIsDeletingOrders(false)
+      setPasswordModalState("closing")
+      setTimeout(() => {
+        setPasswordModalState("closed")
+        setAdminPassword("")
+        setPasswordError(null)
+        setPendingDeleteIds([])
+      }, 220)
+    } catch (err: any) {
+      console.error("Error verificando contraseña o eliminando registros:", err)
+      const code = err?.code || ""
+      if (
+        code === "auth/wrong-password" ||
+        code === "auth/invalid-credential" ||
+        code === "auth/invalid-login-credentials"
+      ) {
+        setPasswordError("Contraseña incorrecta.")
+      } else if (code === "auth/too-many-requests") {
+        setPasswordError("Demasiados intentos. Intenta más tarde.")
+      } else {
+        setPasswordError("No se pudo completar la eliminación.")
+      }
+      setAdminPassword("")
+      setIsDeletingOrders(false)
+      setTimeout(() => passwordInputRef.current?.focus(), 50)
+    }
+  }
 
   // Estado para registro diario de ventas PedidosYa (por fecha YYYY-MM-DD)
   const [pedidosYaRecords, setPedidosYaRecords] = useState<Record<string, number>>({})
@@ -576,6 +717,8 @@ export default function PagosReport({ orders }: PagosReportProps) {
 
     return extOrders
       .filter(order => {
+        if (order.id && deletedOrderIds.has(order.id)) return false;
+
         // Filtro por período
         if (!isOrderInPeriod(order, periodoFilter, now, selectedDate)) return false;
 
@@ -592,7 +735,32 @@ export default function PagosReport({ orders }: PagosReportProps) {
         const timeB = getSafeTime(getOrderDateRaw(b));
         return timeB - timeA;
       });
-  }, [orders, periodoFilter, selectedDate, metodoFilter]);
+  }, [orders, periodoFilter, selectedDate, metodoFilter, deletedOrderIds]);
+
+  const visibleSelectableIds = useMemo(
+    () => txFiltered.map(o => o.id).filter((id): id is string => Boolean(id)),
+    [txFiltered]
+  )
+
+  const allVisibleSelected =
+    visibleSelectableIds.length > 0 &&
+    visibleSelectableIds.every(id => selectedOrderIds.has(id))
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedOrderIds(prev => {
+        const next = new Set(prev)
+        visibleSelectableIds.forEach(id => next.delete(id))
+        return next
+      })
+    } else {
+      setSelectedOrderIds(prev => {
+        const next = new Set(prev)
+        visibleSelectableIds.forEach(id => next.add(id))
+        return next
+      })
+    }
+  }
 
   // Helper para mostrar la fecha de manera segura
   const formatOrderDate = (order: ExtendedOrder) => {
@@ -894,9 +1062,73 @@ export default function PagosReport({ orders }: PagosReportProps) {
               animation: customSelectDropdownIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
               transform-origin: top left !important;
             }
+            @keyframes adminBackdropIn {
+              0% {
+                opacity: 0 !important;
+                backdrop-filter: blur(0px) !important;
+              }
+              100% {
+                opacity: 1 !important;
+                backdrop-filter: blur(10px) !important;
+              }
+            }
+            @keyframes adminBackdropOut {
+              0% {
+                opacity: 1 !important;
+                backdrop-filter: blur(10px) !important;
+              }
+              100% {
+                opacity: 0 !important;
+                backdrop-filter: blur(0px) !important;
+              }
+            }
+            @keyframes adminModalIn {
+              0% {
+                opacity: 0 !important;
+                transform: scale(0.92) translateY(12px) !important;
+              }
+              100% {
+                opacity: 1 !important;
+                transform: scale(1) translateY(0) !important;
+              }
+            }
+            @keyframes adminModalOut {
+              0% {
+                opacity: 1 !important;
+                transform: scale(1) translateY(0) !important;
+              }
+              100% {
+                opacity: 0 !important;
+                transform: scale(0.92) translateY(10px) !important;
+              }
+            }
+            .admin-pw-backdrop-open {
+              animation: adminBackdropIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+            }
+            .admin-pw-backdrop-closing {
+              animation: adminBackdropOut 210ms cubic-bezier(0.4, 0, 1, 1) forwards !important;
+            }
+            .admin-pw-card-open {
+              animation: adminModalIn 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+            }
+            .admin-pw-card-closing {
+              animation: adminModalOut 210ms cubic-bezier(0.4, 0, 1, 1) forwards !important;
+            }
           `}} />
 
           <div className="flex flex-wrap items-center gap-3">
+            {isAdmin && selectedOrderIds.size > 0 && (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => openDeleteModal(Array.from(selectedOrderIds))}
+                className="h-9 px-3 text-xs font-semibold flex items-center gap-1.5 shadow-sm"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Eliminar ({selectedOrderIds.size})</span>
+              </Button>
+            )}
             {/* Filtro Período: día, día específico, semana, mes, año, todos */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1.5">
@@ -1027,6 +1259,17 @@ export default function PagosReport({ orders }: PagosReportProps) {
             <Table>
               <TableHeader className="bg-gray-50 dark:bg-gray-800/50">
                 <TableRow>
+                  {isAdmin && (
+                    <TableHead className="w-10 text-center">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={toggleSelectAllVisible}
+                        aria-label="Seleccionar todos los registros"
+                        className="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-pink-600 focus:ring-pink-500 cursor-pointer accent-pink-600"
+                      />
+                    </TableHead>
+                  )}
                   <TableHead>Pedido</TableHead>
                   <TableHead>Fecha</TableHead>
                   <TableHead>Canal</TableHead>
@@ -1053,6 +1296,17 @@ export default function PagosReport({ orders }: PagosReportProps) {
 
                     return (
                       <TableRow key={order.id} className="dark:border-gray-700">
+                        {isAdmin && (
+                          <TableCell className="w-10 text-center">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(order.id && selectedOrderIds.has(order.id))}
+                              onChange={() => order.id && toggleSelectOrder(order.id)}
+                              aria-label={`Seleccionar pedido ${order.orderNumber}`}
+                              className="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-pink-600 focus:ring-pink-500 cursor-pointer accent-pink-600"
+                            />
+                          </TableCell>
+                        )}
                         {/* Pedido */}
                         <TableCell className="font-medium">
                           <div className="flex items-center gap-2">
@@ -1080,6 +1334,18 @@ export default function PagosReport({ orders }: PagosReportProps) {
                             >
                               <Printer className="w-4 h-4" />
                             </Button>
+                            {isAdmin && order.id && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => openDeleteModal([order.id!])}
+                                title="Eliminar registro definitivamente"
+                                className="h-7 w-7 text-gray-400 hover:text-red-600 dark:text-gray-500 dark:hover:text-red-400 p-0 hover:bg-red-50 dark:hover:bg-red-950/40 shrink-0"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            )}
                           </div>
                         </TableCell>
 
@@ -1201,7 +1467,7 @@ export default function PagosReport({ orders }: PagosReportProps) {
                   })
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={metodoFilter === "tarjeta" ? 10 : 6} className="h-24 text-center text-gray-500 dark:text-gray-400">
+                    <TableCell colSpan={(metodoFilter === "tarjeta" ? 10 : 6) + (isAdmin ? 1 : 0)} className="h-24 text-center text-gray-500 dark:text-gray-400">
                       No hay transacciones registradas para los filtros seleccionados.
                     </TableCell>
                   </TableRow>
@@ -1218,6 +1484,57 @@ export default function PagosReport({ orders }: PagosReportProps) {
         onOpenChange={setComandaModalOpen}
         pedido={pedidoParaComanda}
       />
+
+      {/* Modal de confirmación de contraseña del Administrador (centrada, minimalista, con desenfoque y animación !important) */}
+      {isAdmin && passwordModalState !== "closed" && (
+        <div
+          className={`fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/55 ${
+            passwordModalState === "closing"
+              ? "admin-pw-backdrop-closing"
+              : "admin-pw-backdrop-open"
+          }`}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !isDeletingOrders) {
+              closeDeleteModal()
+            }
+          }}
+        >
+          <form
+            onSubmit={handleConfirmDelete}
+            className={`w-full max-w-[340px] bg-white dark:bg-zinc-900/95 border border-gray-200 dark:border-zinc-800 rounded-2xl p-6 sm:p-7 shadow-2xl flex flex-col items-center text-center gap-4 ${
+              passwordModalState === "closing"
+                ? "admin-pw-card-closing"
+                : "admin-pw-card-open"
+            }`}
+          >
+            <h2 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white">
+              Acceso Administrador
+            </h2>
+
+            <input
+              ref={passwordInputRef}
+              type="password"
+              value={adminPassword}
+              onChange={(e) => {
+                setAdminPassword(e.target.value)
+                if (passwordError) setPasswordError(null)
+              }}
+              disabled={isDeletingOrders}
+              autoFocus
+              autoComplete="current-password"
+              placeholder="••••••••"
+              aria-label="Contraseña de administrador"
+              className="w-full h-11 px-4 text-center text-sm rounded-xl bg-gray-50 dark:bg-zinc-950 border border-gray-300 dark:border-zinc-700 text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition-all disabled:opacity-60"
+            />
+
+            {passwordError && (
+              <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                {passwordError}
+              </p>
+            )}
+          </form>
+        </div>
+      )}
     </div>
   )
 }

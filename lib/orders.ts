@@ -119,6 +119,7 @@ export interface Order {
     confirmed?: string
     preparing?: string
     ready?: string
+    deliveryStarted?: string
     delivered?: string
     paid?: string
   }
@@ -128,6 +129,9 @@ export interface Order {
   tiempoEstimadoMinutos?: number
   tiempoEstimadoInicio?: string
   tiempoEstimadoFin?: string
+  deliveryStartedAt?: string
+  deliveryCompletedAt?: string
+  deliveryDurationSeconds?: number
   
   // Notas
   notas?: string
@@ -451,7 +455,16 @@ export const getOrdersPaginated = async (options: GetOrdersOptions = {}): Promis
  * 
  * Ver más detalles en inventory-policy.md
  */
-export const updateOrderStatus = async (orderId: string, newStatus: Order['estado']): Promise<void> => {
+export interface UpdateOrderStatusExtraData {
+  deliveryStartedAt?: string
+  deliveryDurationSeconds?: number
+}
+
+export const updateOrderStatus = async (
+  orderId: string,
+  newStatus: Order['estado'],
+  extraData?: UpdateOrderStatusExtraData
+): Promise<void> => {
   const now = new Date()
   const nowIso = now.toISOString()
 
@@ -460,11 +473,19 @@ export const updateOrderStatus = async (orderId: string, newStatus: Order['estad
   if (newStatus === "Entregado") {
     try {
       const orderRef = doc(db, 'orders', orderId)
-      await updateDoc(orderRef, {
+      const updatePayload: Record<string, any> = {
         estado: "Entregado",
         "timestamps.delivered": nowIso
-      })
-      console.log('✅ Estado "Entregado" persistido directamente en Firestore:', orderId)
+      }
+      if (typeof extraData?.deliveryDurationSeconds === 'number' && Number.isFinite(extraData.deliveryDurationSeconds)) {
+        updatePayload.deliveryDurationSeconds = Math.max(0, Math.round(extraData.deliveryDurationSeconds))
+        updatePayload.deliveryCompletedAt = nowIso
+        if (extraData.deliveryStartedAt) {
+          updatePayload.deliveryStartedAt = extraData.deliveryStartedAt
+        }
+      }
+      await updateDoc(orderRef, updatePayload)
+      console.log('✅ Estado "Entregado" persistido directamente en Firestore:', orderId, updatePayload)
     } catch (directError: any) {
       console.error('Error al persistir directamente "Entregado" en Firestore, intentando Cloud Function:', directError)
     }
@@ -487,10 +508,16 @@ export const updateOrderStatus = async (orderId: string, newStatus: Order['estad
   if (newStatus === "Pedido Listo" || newStatus === "En camino") {
     try {
       const orderRef = doc(db, 'orders', orderId)
-      await updateDoc(orderRef, {
+      const updatePayload: Record<string, any> = {
         estado: newStatus,
         "timestamps.ready": nowIso
-      })
+      }
+      if (newStatus === "En camino") {
+        const startedIso = extraData?.deliveryStartedAt || nowIso
+        updatePayload["timestamps.deliveryStarted"] = startedIso
+        updatePayload.deliveryStartedAt = startedIso
+      }
+      await updateDoc(orderRef, updatePayload)
       console.log(`✅ Estado "${newStatus}" persistido directamente en Firestore:`, orderId)
     } catch (directError: any) {
       console.error(`Error al persistir directamente "${newStatus}" en Firestore:`, directError)
