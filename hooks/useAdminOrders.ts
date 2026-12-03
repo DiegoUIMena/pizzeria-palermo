@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Order, getAllOrders, updateOrderStatus, listenToRecentOrders, type UpdateOrderStatusExtraData } from '../lib/orders'
 
 function formatOrderCreatedAt(order: Order): string {
@@ -255,7 +255,7 @@ export const useAdminOrders = (estadoFiltro?: string) => {
 export const useFormattedAdminOrders = (estadoFiltro?: string) => {
   const { pedidos, isLoading, error, actualizarEstado } = useAdminOrders(estadoFiltro)
 
-  const formattedPedidos = pedidos.map(order => {
+  const formattedPedidos = useMemo(() => pedidos.map(order => {
     // Asegurar que el cliente tenga la estructura correcta
     let clienteFormatted = { nombre: 'Usuario anónimo', telefono: 'No disponible', email: '' };
     
@@ -378,7 +378,7 @@ export const useFormattedAdminOrders = (estadoFiltro?: string) => {
       orderChannel: (order as any).orderChannel,
       eraPorPagar: (order as any).eraPorPagar || order.metodoPago === 'Por Pagar'
     };
-  });
+  }), [pedidos]);
 
   return {
     pedidos: formattedPedidos,

@@ -183,9 +183,9 @@ export default function GlobalOrderMonitor() {
     const newCuentasRegresivas: Record<string, number> = {}
     let hasChanges = false
     
-    // Primero eliminar de los estados actuales los pedidos entregados o cancelados
+    // Primero eliminar de los estados actuales los pedidos entregados, cancelados o ya en camino (delivery)
     const pedidosActivos = new Set(pedidos
-      .filter(p => p.estado !== "Entregado" && p.estado !== "Cancelado")
+      .filter(p => p.estado !== "Entregado" && p.estado !== "Cancelado" && p.estado !== "En camino")
       .map(p => p.documentId))
     
     // Verificar si hay pedidos en nuestro estado que ya no están activos
@@ -208,9 +208,9 @@ export default function GlobalOrderMonitor() {
     
     // Procesar pedidos activos
     pedidos.forEach(pedido => {
-      // Solo procesar pedidos con tiempo estimado y que no estén entregados/cancelados
+      // Solo procesar pedidos con tiempo estimado y que no estén entregados/cancelados/en camino
       if (pedido.tiempoEstimadoMinutos && pedido.tiempoEstimadoInicio && 
-          pedido.estado !== "Entregado" && pedido.estado !== "Cancelado") {
+          pedido.estado !== "Entregado" && pedido.estado !== "Cancelado" && pedido.estado !== "En camino") {
         const minutos = pedido.tiempoEstimadoMinutos
         const inicioDate = new Date(pedido.tiempoEstimadoInicio)
         const ahora = new Date()
@@ -276,12 +276,12 @@ export default function GlobalOrderMonitor() {
           // Primero verificar si el pedido sigue activo (no está entregado ni cancelado)
           const pedido = pedidos.find(p => p.documentId === id)
           
-          // Si el pedido ya no existe o está entregado/cancelado, eliminarlo de las cuentas regresivas
-          if (!pedido || pedido.estado === "Entregado" || pedido.estado === "Cancelado") {
+          // Si el pedido ya no existe o está entregado/cancelado/en camino, eliminarlo de las cuentas regresivas
+          if (!pedido || pedido.estado === "Entregado" || pedido.estado === "Cancelado" || pedido.estado === "En camino") {
             delete newCuentas[id]
             nuevosPocoTiempo.delete(id)
             hasChanges = true
-            console.log(`[GLOBAL] Eliminando pedido ${id} de cuentas regresivas por estar completado o cancelado`)
+            console.log(`[GLOBAL] Eliminando pedido ${id} de cuentas regresivas por estar completado, cancelado o en camino`)
             continue
           }
           
@@ -313,7 +313,7 @@ export default function GlobalOrderMonitor() {
             // y el pedido no está entregado o cancelado
             const pedido = pedidos.find(p => p.documentId === id)
             if (nuevosPocoTiempo.has(id) && pedido && 
-                pedido.estado !== "Entregado" && pedido.estado !== "Cancelado") {
+                pedido.estado !== "Entregado" && pedido.estado !== "Cancelado" && pedido.estado !== "En camino") {
               console.log(`⚠️ [GLOBAL] ¡Tiempo agotado para pedido ${id}!`)
               reproducirAlarmaTiempoAgotandose(id)
             }

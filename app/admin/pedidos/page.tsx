@@ -391,17 +391,18 @@ export default function AdminPedidos() {
     }
   }, [pedidos, deliveryStartTimes])
 
+  const hasActiveDelivery = pedidos.some(
+    p => (p.tipoEntrega === "Delivery" || Number(p.valorDelivery || 0) > 0) && p.estado === "En camino"
+  )
+
   useEffect(() => {
-    const hasActiveDelivery = pedidos.some(
-      p => (p.tipoEntrega === "Delivery" || Number(p.valorDelivery || 0) > 0) && p.estado === "En camino"
-    )
     if (!hasActiveDelivery) return
     setDeliveryNowMs(Date.now())
     const interval = setInterval(() => {
       setDeliveryNowMs(Date.now())
     }, 1000)
     return () => clearInterval(interval)
-  }, [pedidos])
+  }, [hasActiveDelivery])
 
   // Función para actualizar estado con atención automática y feedback instantáneo
   const actualizarEstado = useCallback(async (pedidoId: string, nuevoEstado: Pedido['estado']) => {
@@ -1193,30 +1194,45 @@ export default function AdminPedidos() {
   useEffect(() => {
     if (isLoading || !pedidos.length) return;
 
-    setCuentasRegresivas(prevCuentas => {
-      setTiemposEstimados(prevTiempos => {
-        let tiemposChanged = false;
-        const newTiempos = { ...prevTiempos };
+    const nowMs = Date.now();
+    const idsPocoTiempo: string[] = [];
 
-        pedidos.forEach(p => {
-          if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Entregado", "Cancelado"].includes(p.estado)) {
-            if (newTiempos[p.documentId] !== p.tiempoEstimadoMinutos) {
-              newTiempos[p.documentId] = p.tiempoEstimadoMinutos;
-              tiemposChanged = true;
-            }
+    setTiemposEstimados(prevTiempos => {
+      let tiemposChanged = false;
+      const newTiempos = { ...prevTiempos };
+
+      pedidos.forEach(p => {
+        if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Entregado", "Cancelado", "En camino"].includes(p.estado)) {
+          if (newTiempos[p.documentId] !== p.tiempoEstimadoMinutos) {
+            newTiempos[p.documentId] = p.tiempoEstimadoMinutos;
+            tiemposChanged = true;
           }
-        });
-
-        return tiemposChanged ? newTiempos : prevTiempos;
+        }
       });
 
+      return tiemposChanged ? newTiempos : prevTiempos;
+    });
+
+    pedidos.forEach(p => {
+      if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Entregado", "Cancelado", "En camino"].includes(p.estado)) {
+        const ini = new Date(p.tiempoEstimadoInicio).getTime();
+        const total = p.tiempoEstimadoMinutos * 60;
+        const trans = Math.floor((nowMs - ini) / 1000);
+        const rest = Math.max(0, total - trans);
+        if (rest <= 180) {
+          idsPocoTiempo.push(p.documentId);
+        }
+      }
+    });
+
+    setCuentasRegresivas(prevCuentas => {
       let cuentasChanged = false;
       const newCuentas = { ...prevCuentas };
 
-      // Eliminar pedidos entregados o cancelados
+      // Eliminar pedidos entregados, cancelados o en camino (delivery)
       for (const id in newCuentas) {
         const pedido = pedidos.find(p => p.documentId === id);
-        if (pedido && (pedido.estado === "Entregado" || pedido.estado === "Cancelado")) {
+        if (pedido && (pedido.estado === "Entregado" || pedido.estado === "Cancelado" || pedido.estado === "En camino")) {
           delete newCuentas[id];
           cuentasChanged = true;
         }
@@ -1224,32 +1240,35 @@ export default function AdminPedidos() {
 
       // Sincronizar pedidos activos que aún no tienen cuenta regresiva iniciada o presentan desfase
       pedidos.forEach(p => {
-        if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Entregado", "Cancelado"].includes(p.estado)) {
+        if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Entregado", "Cancelado", "En camino"].includes(p.estado)) {
           const ini = new Date(p.tiempoEstimadoInicio).getTime();
           const total = p.tiempoEstimadoMinutos * 60;
-          const trans = Math.floor((Date.now() - ini) / 1000);
+          const trans = Math.floor((nowMs - ini) / 1000);
           const rest = Math.max(0, total - trans);
 
           if (newCuentas[p.documentId] === undefined || Math.abs(newCuentas[p.documentId] - rest) > 5) {
             newCuentas[p.documentId] = rest;
             cuentasChanged = true;
           }
-
-          if (rest <= 180) {
-            setPedidosConPocoTiempo(prevPoco => {
-              if (!prevPoco.has(p.documentId)) {
-                const nuevos = new Set(prevPoco);
-                nuevos.add(p.documentId);
-                return nuevos;
-              }
-              return prevPoco;
-            });
-          }
         }
       });
 
       return cuentasChanged ? newCuentas : prevCuentas;
     });
+
+    if (idsPocoTiempo.length > 0) {
+      setPedidosConPocoTiempo(prevPoco => {
+        let changed = false;
+        const nuevos = new Set(prevPoco);
+        idsPocoTiempo.forEach(id => {
+          if (!nuevos.has(id)) {
+            nuevos.add(id);
+            changed = true;
+          }
+        });
+        return changed ? nuevos : prevPoco;
+      });
+    }
   }, [pedidos, isLoading]);
 
   // Este efecto se elimina porque ahora la sincronización con Firebase se hace en el GlobalOrderMonitor
