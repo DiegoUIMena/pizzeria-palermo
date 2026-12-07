@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
+import { formatComandaItemName, formatComandaHalfLabel } from "@/lib/comanda-format"
+import { getIngredientIconUrl } from "@/lib/ingredient-icons"
 import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig"
 import { usePizzaBuilderData } from "@/app/armar-pizza-nueva/hooks/usePizzaBuilderData"
 import { useCart } from "@/app/context/CartContext"
@@ -218,72 +220,6 @@ const getStorageUrl = (path: string) => {
   }
   return path;
 };
-
-// Mapeo completo de ilustraciones oficiales para botones de ingredientes POS
-const INGREDIENT_ICON_MAP: Record<string, string> = {
-  // Simples
-  'aceituna negra': '/iconos/ingredientes/aceituna_negra.webp',
-  'aceituna verde': '/iconos/ingredientes/aceituna_verde.webp',
-  'cebolla morada': '/iconos/ingredientes/cebolla_morada.webp',
-  'cebolla': '/iconos/ingredientes/cebolla_morada.webp',
-  'champiñón': '/iconos/ingredientes/champiñones.webp',
-  'champiñon': '/iconos/ingredientes/champiñones.webp',
-  'champiñones': '/iconos/ingredientes/champiñones.webp',
-  'champinon': '/iconos/ingredientes/champiñones.webp',
-  'champinones': '/iconos/ingredientes/champiñones.webp',
-  'choclo': '/iconos/ingredientes/choclo.webp',
-  'chorizo': '/iconos/ingredientes/chorizo.webp',
-  'choricillo': '/iconos/ingredientes/chorizo.webp',
-  'jamón': '/iconos/ingredientes/jamon.webp',
-  'jamon': '/iconos/ingredientes/jamon.webp',
-  'pepperoni': '/iconos/ingredientes/pepperoni.webp',
-  'peperoni': '/iconos/ingredientes/pepperoni.webp',
-  'pesto de albahaca': '/iconos/ingredientes/pesto.webp',
-  'pesto': '/iconos/ingredientes/pesto.webp',
-  'pimentón': '/iconos/ingredientes/pimenton.webp',
-  'pimenton': '/iconos/ingredientes/pimenton.webp',
-  'rúcula': '/iconos/ingredientes/rucula.webp',
-  'rucula': '/iconos/ingredientes/rucula.webp',
-  'salame': '/iconos/ingredientes/salame.webp',
-  'tocino': '/iconos/ingredientes/tocino.webp',
-  'tomate': '/iconos/ingredientes/tomate.webp',
-
-  // Premium
-  'camarones': '/iconos/ingredientes/camarones.webp',
-  'camarón': '/iconos/ingredientes/camarones.webp',
-  'camaron': '/iconos/ingredientes/camarones.webp',
-  'carne mechada': '/iconos/ingredientes/carne_mechada.webp',
-  'mechada': '/iconos/ingredientes/carne_mechada.webp',
-  'espárragos': '/iconos/ingredientes/esparragos.webp',
-  'esparragos': '/iconos/ingredientes/esparragos.webp',
-  'extra queso': '/iconos/ingredientes/extra_queso.webp',
-  'doble queso': '/iconos/ingredientes/extra_queso.webp',
-  'jamón serrano': '/iconos/ingredientes/jamon_serrano.webp',
-  'jamon serrano': '/iconos/ingredientes/jamon_serrano.webp',
-  'piña caramelizada': '/iconos/ingredientes/piña.webp',
-  'pina caramelizada': '/iconos/ingredientes/piña.webp',
-  'piña': '/iconos/ingredientes/piña.webp',
-  'pina': '/iconos/ingredientes/piña.webp',
-  'pollo bbq': '/iconos/ingredientes/pollo.webp',
-  'pollo': '/iconos/ingredientes/pollo.webp',
-  'queso azul': '/iconos/ingredientes/queso_azul.webp'
-}
-
-function getIngredientIconUrl(name: string): string | null {
-  if (!name) return null
-  const clean = name.toLowerCase().trim()
-  if (INGREDIENT_ICON_MAP[clean]) {
-    return INGREDIENT_ICON_MAP[clean]
-  }
-  const norm = clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  for (const [key, path] of Object.entries(INGREDIENT_ICON_MAP)) {
-    const keyNorm = key.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    if (keyNorm === norm || norm.includes(keyNorm) || keyNorm.includes(norm)) {
-      return path
-    }
-  }
-  return null
-}
 
 // Listado de Bebidas Fijo (Tradicional + Zero) para evitar problemas en base de datos
 const BEBIDAS_LIST = [
@@ -1214,12 +1150,8 @@ export default function PresentialSalesPage() {
           sizeLetter = match[1].charAt(0).toUpperCase()
         }
       }
-      const nombreSinTamano = (it.nombre || '')
-        .replace(/^\s*pizza\s+personalizada\s*$/i, 'Personalizada')
-        .replace(/\s*\((?:familiar|mediana|personal|grande|f|m|p|g)\)\s*$/i, '')
-        .trim()
-
       const isDuo = it.pizzaType === 'duo' || Boolean(it.half1 || it.half2) || (it.nombre && it.nombre.toLowerCase().includes('duo'))
+      const displayName = formatComandaItemName(it.nombre, isDuo)
 
       const half1Extras = [
         ...(it.half1?.simpleIngredients || []).map((i: string) => `+ ${i}`),
@@ -1246,17 +1178,17 @@ export default function PresentialSalesPage() {
         ...rawExtraPremium.map((i: string) => `+ ${i} (P)`)
       ]
 
-      const half1Name = it.half1?.variety || it.pizza1 || 'Personalizada'
-      const half2Name = it.half2?.variety || it.pizza2 || 'Personalizada'
+      const half1Label = formatComandaHalfLabel(1, it.half1?.variety || it.pizza1)
+      const half2Label = formatComandaHalfLabel(2, it.half2?.variety || it.pizza2)
 
       const detailsArray = isDuo ? [
         it.sinOregano ? '(sin oregano)' : null,
         it.sinQueso ? '(sin queso)' : null,
         it.sinSalsaTomate ? '(sin salsa tomate)' : null,
-        `Mitad 1: ${half1Name}`,
+        half1Label,
         ...(half1Extras.length > 0 ? half1Extras : []),
         '&nbsp;',
-        `Mitad 2: ${half2Name}`,
+        half2Label,
         ...(half2Extras.length > 0 ? half2Extras : []),
         ...(todaLaPizzaExtras.length > 0 ? ['&nbsp;', 'Toda la pizza:', ...todaLaPizzaExtras] : [])
       ] : [
@@ -1272,7 +1204,7 @@ export default function PresentialSalesPage() {
 
       return `
         <div class="comanda-item">
-          <div class="comanda-item-name">${sizeLetter ? `${sizeLetter}: ` : ''}${it.cantidad}x ${isDuo ? 'Pizza DUO' : nombreSinTamano}</div>
+          <div class="comanda-item-name">${sizeLetter ? `${sizeLetter}: ` : ''}${it.cantidad}x ${displayName}</div>
           ${detailsJoined}
           ${noteHtml}
         </div>

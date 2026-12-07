@@ -308,17 +308,19 @@ export default function PedidosPage() {
       }
     }
     
-    if (menuItem && menuItem.imagen && menuItem.imagen.includes('firebasestorage.googleapis.com')) {
-      finalImage = menuItem.imagen;
+    if (menuItem && menuItem.imagen) {
+      finalImage = getImagePath(originalName, menuItem.imagen);
     } else if (lowerName.includes("duo")) {
-      finalImage = "/pizzas/palermo.jpg";
+      finalImage = getImagePath("palermo");
+    } else if (lowerName.includes("personalizada")) {
+      finalImage = getImagePath("doble muzza");
     } else if (lowerName.includes("premium") && cleanPizzaName.toLowerCase().includes("premium")) {
-      finalImage = "/pizzas/doble muzza.jpg";
-    } else if ((lowerName.includes("promo") || lowerName.includes("personalizada")) && cleanPizzaName.toLowerCase().includes("promo")) {
-      finalImage = "/pizzas/palermo.jpg";
+      finalImage = getImagePath("doble muzza");
+    } else if (lowerName.includes("promo") && cleanPizzaName.toLowerCase().includes("promo")) {
+      finalImage = getImagePath("palermo");
     } else {
       // Pasar el nombre original (con "Zero", "350cc", etc.) para que getImagePath
-      // use su propio mapeo de bebidas/acompañamientos correctamente
+      // use su propio mapeo de pizzas/bebidas/acompañamientos correctamente
       finalImage = getImagePath(originalName, item.image || item.imagen);
     }
 

@@ -22,6 +22,7 @@ import PizzaConfigModal from "./PizzaConfigModal"
 import InventoryErrorModal from "./InventoryErrorModal"
 import { functions, db } from "@/lib/firebase"
 import { MercadoPagoBrick } from "./MercadoPagoBrick"
+import { MercadoPagoIcon, CashIcon, KhipuIcon } from "./PaymentMethodIcons"
 import { httpsCallable } from "firebase/functions"
 import { collection, getDocs, query, where, doc, updateDoc, serverTimestamp } from "firebase/firestore"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -2224,7 +2225,14 @@ const Cart = ({ onClose }: CartProps) => {
 
         const data = response.data as any
 
-        if (data?.success && (data.status === "approved" || data.status === "in_process" || data.status === "pending")) {
+        if (
+          data?.success &&
+          (data.status === "approved" ||
+            data.status === "processing" ||
+            data.status === "in_process" ||
+            data.status === "pending" ||
+            data.status === "action_required")
+        ) {
           if (!isAuthenticated) {
             localStorage.setItem(
               "guestTrackingData",
@@ -2484,12 +2492,22 @@ const Cart = ({ onClose }: CartProps) => {
                     <RadioGroupItem value="mercadopago" id="mercadopago" />
                     <Label
                       htmlFor="mercadopago"
-                      className="flex items-center cursor-pointer flex-1 p-3 border border-gray-200 rounded-lg hover:bg-gray-50"
+                      className={`flex items-center cursor-pointer flex-1 p-3 border rounded-xl transition-all ${
+                        paymentMethod === "mercadopago"
+                          ? "border-sky-400 bg-sky-50/50 ring-1 ring-sky-400/20"
+                          : "border-gray-200 hover:border-gray-300 hover:bg-gray-50/70"
+                      }`}
                     >
-                      <CreditCard className="h-4 w-4 text-pink-600 mr-3" />
-                      <div>
-                        <div className="font-medium text-gray-800">Tarjeta de Débito / Crédito</div>
-                        <div className="text-xs text-gray-500">
+                      <div className="w-14 h-14 rounded-xl bg-[#FFE600] border border-[#E6CF00] flex items-center justify-center shrink-0 mr-3 p-1 shadow-sm overflow-hidden">
+                        <img
+                          src="/iconos/pagos/mercadopago.png"
+                          alt="Mercado Pago"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-medium text-gray-800 leading-tight">Tarjeta de Débito / Crédito</div>
+                        <div className="text-xs text-gray-500 mt-0.5">
                           {isAuthenticated ? "Pago seguro con Mercado Pago sin salir del carrito" : "Pago seguro con Mercado Pago (modo invitado)"}
                         </div>
                       </div>
@@ -2499,12 +2517,22 @@ const Cart = ({ onClose }: CartProps) => {
                     <RadioGroupItem value="efectivo" id="efectivo" />
                     <Label
                       htmlFor="efectivo"
-                      className="flex items-center cursor-pointer flex-1 p-3 border border-gray-200 rounded-lg hover:bg-gray-50"
+                      className={`flex items-center cursor-pointer flex-1 p-3 border rounded-xl transition-all ${
+                        paymentMethod === "efectivo"
+                          ? "border-emerald-400 bg-emerald-50/50 ring-1 ring-emerald-400/20"
+                          : "border-gray-200 hover:border-gray-300 hover:bg-gray-50/70"
+                      }`}
                     >
-                      <Banknote className="h-4 w-4 text-pink-600 mr-3" />
-                      <div>
-                        <div className="font-medium text-gray-800">Efectivo</div>
-                        <div className="text-xs text-gray-500">Paga al recibir</div>
+                      <div className="w-14 h-14 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0 mr-3 p-0.5 shadow-sm overflow-hidden">
+                        <img
+                          src="/iconos/efectivo.png"
+                          alt="Efectivo"
+                          className="w-full h-full object-contain scale-110"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-medium text-gray-800 leading-tight">Efectivo</div>
+                        <div className="text-xs text-gray-500 mt-0.5">Paga al recibir</div>
                       </div>
                     </Label>
                   </div>
@@ -2512,16 +2540,55 @@ const Cart = ({ onClose }: CartProps) => {
                     <RadioGroupItem value="transferencia" id="transferencia" />
                     <Label
                       htmlFor="transferencia"
-                      className="flex items-center cursor-pointer flex-1 p-3 border border-gray-200 rounded-lg hover:bg-gray-50"
+                      className={`flex items-center cursor-pointer flex-1 p-3 border rounded-xl transition-all ${
+                        paymentMethod === "transferencia"
+                          ? "border-violet-400 bg-violet-50/50 ring-1 ring-violet-400/20"
+                          : "border-gray-200 hover:border-gray-300 hover:bg-gray-50/70"
+                      }`}
                     >
-                      <ArrowRightCircle className="h-4 w-4 text-pink-600 mr-3" />
-                      <div>
-                        <div className="font-medium text-gray-800">Transferencia</div>
-                        <div className="text-xs text-gray-500">Transferencia bancaria</div>
+                      <div className="w-14 h-14 rounded-xl bg-white border border-violet-100 flex items-center justify-center shrink-0 mr-3 p-1 shadow-sm overflow-hidden">
+                        <img
+                          src="/iconos/pagos/khipu.svg"
+                          alt="Khipu"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-medium text-gray-800 leading-tight">Transferencia</div>
+                        <div className="text-xs text-gray-500 mt-0.5">
+                          {IS_KHIPU_ENABLED ? "Transferencia bancaria rápida con Khipu" : "Transferencia bancaria"}
+                        </div>
                       </div>
                     </Label>
                   </div>
                 </RadioGroup>
+
+                {paymentMethod === "mercadopago" && (
+                  <div className="p-3 bg-gray-50 rounded-lg border border-gray-200 mt-3">
+                    <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+                      {[
+                        { src: "/iconos/pagos/tarjetas/visa.gif", alt: "Visa" },
+                        { src: "/iconos/pagos/tarjetas/master.svg", alt: "Mastercard" },
+                        { src: "/iconos/pagos/tarjetas/amex.gif", alt: "American Express" },
+                        { src: "/iconos/pagos/tarjetas/presto.gif", alt: "Presto" },
+                        { src: "/iconos/pagos/tarjetas/debvisa.gif", alt: "Visa Débito" },
+                        { src: "/iconos/pagos/tarjetas/debmaster.gif", alt: "Mastercard Débito" },
+                      ].map((card) => (
+                        <div
+                          key={card.alt}
+                          title={card.alt}
+                          className="h-8 sm:h-9 px-2.5 bg-white border border-gray-200/80 rounded-md flex items-center justify-center shadow-xs"
+                        >
+                          <img
+                            src={card.src}
+                            alt={card.alt}
+                            className="h-5 sm:h-6 w-auto max-w-[54px] object-contain"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {paymentMethod === "efectivo" && (
                   <div className="p-3 bg-gray-50 rounded-lg border border-gray-200 mt-3">
@@ -2555,9 +2622,12 @@ const Cart = ({ onClose }: CartProps) => {
                 {paymentMethod === "transferencia" && (
                   <div className="p-3 bg-gray-50 rounded-lg border border-gray-200 mt-3">
                     {IS_KHIPU_ENABLED ? (
-                      <div className="text-xs text-gray-600 space-y-1">
-                        <h3 className="font-semibold text-gray-800 mb-1 text-sm">Transferencia Automatizada:</h3>
-                        <p>Al confirmar tu pedido serás redirigido a la pasarela Khipu para realizar tu transferencia de forma inmediata y 100% segura sin necesidad de subir comprobantes.</p>
+                      <div className="flex items-center justify-center py-2 px-1">
+                        <img
+                          src="/iconos/pagos/khipu-banks.svg"
+                          alt="Bancos compatibles con Khipu"
+                          className="w-full max-w-[260px] sm:max-w-[320px] md:max-w-[360px] h-auto object-contain"
+                        />
                       </div>
                     ) : (
                       <>

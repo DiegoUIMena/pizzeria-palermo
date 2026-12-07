@@ -24,6 +24,7 @@ interface PagosReportProps {
 // con las propiedades de Webpay, fechas y estados de pago que no están en la interfaz base
 export type ExtendedOrder = Omit<Order, 'paymentStatus'> & {
   paymentStatus?: "pending" | "paid" | "failed" | "refunded" | string;
+  deliveryCashPending?: boolean;
   documentId?: string;
   source?: string;
   orderChannel?: string;
@@ -257,8 +258,13 @@ export const isOrderPaid = (order: ExtendedOrder): boolean => {
   if (order.paymentStatus === "failed" || order.paymentStatus === "refunded" || order.webpay?.status === "rejected") {
     return false;
   }
-  // 3. Excluir pedidos pendientes de pago
-  if (order.paymentStatus === "pending" || order.estado === "Pago Pendiente" || order.metodoPago === "Por Pagar") {
+  // 3. Excluir pedidos pendientes de pago (incluye delivery efectivo en standby)
+  if (
+    order.deliveryCashPending === true ||
+    order.paymentStatus === "pending" ||
+    order.estado === "Pago Pendiente" ||
+    order.metodoPago === "Por Pagar"
+  ) {
     return false;
   }
   // 4. Si el pago fue confirmado como paid

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { Minus, Plus } from 'lucide-react';
 import { PizzaConfig } from '../PizzaBuilderWizard';
 import { usePizzaBuilderData } from '../../hooks/usePizzaBuilderData';
 import { useBoxInventory } from '@/hooks/useBoxInventory';
@@ -102,21 +103,32 @@ export function Step6CustomizationOptions({
     });
   };
 
-  // Toggle para seleccionar/deseleccionar extras
-  const toggleExtra = (id: string, type: 'salsa' | 'bebida' | 'otro') => {
-    if (type === 'salsa') {
-      setSalsasSeleccionadas(prev =>
-        prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]
-      );
-    } else if (type === 'bebida') {
-      setBebidasSeleccionadas(prev =>
-        prev.includes(id) ? prev.filter(b => b !== id) : [...prev, id]
-      );
-    } else {
-      setOtrosSeleccionados(prev =>
-        prev.includes(id) ? prev.filter(o => o !== id) : [...prev, id]
-      );
-    }
+  const getQuantity = (id: string, list: string[]) =>
+    list.filter((item) => item === id).length;
+
+  const incrementExtra = (id: string, type: 'salsa' | 'bebida' | 'otro', maxQuantity?: number) => {
+    const updater = (prev: string[]) => {
+      if (maxQuantity !== undefined && prev.filter((item) => item === id).length >= maxQuantity) {
+        return prev;
+      }
+      return [...prev, id];
+    };
+
+    if (type === 'salsa') setSalsasSeleccionadas(updater);
+    else if (type === 'bebida') setBebidasSeleccionadas(updater);
+    else setOtrosSeleccionados(updater);
+  };
+
+  const decrementExtra = (id: string, type: 'salsa' | 'bebida' | 'otro') => {
+    const updater = (prev: string[]) => {
+      const idx = prev.lastIndexOf(id);
+      if (idx === -1) return prev;
+      return [...prev.slice(0, idx), ...prev.slice(idx + 1)];
+    };
+
+    if (type === 'salsa') setSalsasSeleccionadas(updater);
+    else if (type === 'bebida') setBebidasSeleccionadas(updater);
+    else setOtrosSeleccionados(updater);
   };
 
   return (
@@ -172,8 +184,9 @@ export function Step6CustomizationOptions({
                 nombre={salsa.nombre}
                 precio={salsa.precio}
                 imagen={getExtraImagePath(salsa.nombre, salsa.imagen)}
-                selected={salsasSeleccionadas.includes(salsa.id)}
-                onToggle={() => toggleExtra(salsa.id, 'salsa')}
+                quantity={getQuantity(salsa.id, salsasSeleccionadas)}
+                onIncrement={() => incrementExtra(salsa.id, 'salsa')}
+                onDecrement={() => decrementExtra(salsa.id, 'salsa')}
               />
             ))}
           </div>
@@ -190,25 +203,28 @@ export function Step6CustomizationOptions({
             {bebidas.map((bebida) => {
               // Si la bebida tiene variantes (por ejemplo Tradicional / Zero), mostrar botones separados
               if (bebida.variantes && !bebida.nombre.toLowerCase().includes('lipton')) {
-                // Devolver dos elementos separados para que cada uno ocupe su propia celda del grid
+                const familiarId = `${bebida.id}-familiar`;
+                const medianaId = `${bebida.id}-mediana`;
                 return [
                   <ExtraCard
-                    key={`${bebida.id}-familiar`}
-                    id={`${bebida.id}-familiar`}
+                    key={familiarId}
+                    id={familiarId}
                     nombre={`${bebida.nombre} Tradicional`}
                     precio={bebida.precio}
                     imagen={getExtraImagePath(`${bebida.nombre} Tradicional`, bebida.imagen)}
-                    selected={bebidasSeleccionadas.includes(`${bebida.id}-familiar`)}
-                    onToggle={() => toggleExtra(`${bebida.id}-familiar`, 'bebida')}
+                    quantity={getQuantity(familiarId, bebidasSeleccionadas)}
+                    onIncrement={() => incrementExtra(familiarId, 'bebida')}
+                    onDecrement={() => decrementExtra(familiarId, 'bebida')}
                   />,
                   <ExtraCard
-                    key={`${bebida.id}-mediana`}
-                    id={`${bebida.id}-mediana`}
+                    key={medianaId}
+                    id={medianaId}
                     nombre={`${bebida.nombre} Zero`}
                     precio={bebida.precio}
                     imagen={getExtraImagePath(`${bebida.nombre} Zero`, bebida.imagen)}
-                    selected={bebidasSeleccionadas.includes(`${bebida.id}-mediana`)}
-                    onToggle={() => toggleExtra(`${bebida.id}-mediana`, 'bebida')}
+                    quantity={getQuantity(medianaId, bebidasSeleccionadas)}
+                    onIncrement={() => incrementExtra(medianaId, 'bebida')}
+                    onDecrement={() => decrementExtra(medianaId, 'bebida')}
                   />
                 ]
               }
@@ -220,8 +236,9 @@ export function Step6CustomizationOptions({
                   nombre={bebida.nombre}
                   precio={bebida.precio}
                   imagen={getExtraImagePath(bebida.nombre, bebida.imagen)}
-                  selected={bebidasSeleccionadas.includes(bebida.id)}
-                  onToggle={() => toggleExtra(bebida.id, 'bebida')}
+                  quantity={getQuantity(bebida.id, bebidasSeleccionadas)}
+                  onIncrement={() => incrementExtra(bebida.id, 'bebida')}
+                  onDecrement={() => decrementExtra(bebida.id, 'bebida')}
                 />
               )
             })}
@@ -240,6 +257,7 @@ export function Step6CustomizationOptions({
           // Bloquear Gauchitos si no hay stock de cajas individuales
           const isGauchito = extra.nombre.toLowerCase().includes('gauchito');
           const isOutOfStock = isGauchito && stockIndividual <= 0 && !boxLoading;
+          const maxQty = isGauchito && !boxLoading ? stockIndividual : undefined;
 
           return (
             <ExtraCard
@@ -248,8 +266,10 @@ export function Step6CustomizationOptions({
               nombre={extra.nombre}
               precio={extra.precio}
               imagen={getExtraImagePath(extra.nombre, extra.imagen)}
-              selected={otrosSeleccionados.includes(extra.id)}
-              onToggle={() => toggleExtra(extra.id, 'otro')}
+              quantity={getQuantity(extra.id, otrosSeleccionados)}
+              onIncrement={() => incrementExtra(extra.id, 'otro', maxQty)}
+              onDecrement={() => decrementExtra(extra.id, 'otro')}
+              maxQuantity={maxQty}
               disabled={isOutOfStock}
             />
           );
@@ -316,33 +336,54 @@ interface ExtraCardProps {
   nombre: string;
   precio: number;
   imagen: string;
-  selected: boolean;
-  onToggle: () => void;
+  quantity: number;
+  onIncrement: () => void;
+  onDecrement: () => void;
+  maxQuantity?: number;
   disabled?: boolean;
 }
 
-function ExtraCard({ id, nombre, precio, imagen, selected, onToggle, disabled = false }: ExtraCardProps) {
+function ExtraCard({
+  nombre,
+  precio,
+  imagen,
+  quantity,
+  onIncrement,
+  onDecrement,
+  maxQuantity,
+  disabled = false,
+}: ExtraCardProps) {
+  const selected = quantity > 0;
+  const reachedMax = maxQuantity !== undefined && quantity >= maxQuantity;
+
   return (
-    <button
-      onClick={disabled ? undefined : onToggle}
-      disabled={disabled}
+    <div
+      onClick={!disabled && !selected ? onIncrement : undefined}
+      role={!disabled && !selected ? 'button' : undefined}
+      tabIndex={!disabled && !selected ? 0 : undefined}
+      onKeyDown={(e) => {
+        if (!disabled && !selected && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          onIncrement();
+        }
+      }}
       className={`
-        relative p-3 rounded-lg border-2 transition-all text-left flex flex-col h-full
-        ${disabled 
-          ? 'opacity-60 cursor-not-allowed border-gray-200 bg-gray-50' 
-          : selected 
-            ? 'border-green-500 bg-green-50' 
-            : 'border-gray-300 bg-white hover:border-orange-300'
+        relative p-3 rounded-xl border-2 transition-all text-left flex flex-col h-full
+        ${disabled
+          ? 'opacity-60 cursor-not-allowed border-gray-200 bg-gray-50'
+          : selected
+            ? 'border-green-500 bg-green-50/70 shadow-sm'
+            : 'border-gray-200 bg-white hover:border-orange-300 cursor-pointer hover:shadow-sm'
         }
       `}
     >
       {selected && !disabled && (
-        <div className="absolute top-2 right-2 w-6 h-6 bg-green-500 rounded-full flex items-center justify-center">
-          <span className="text-white text-sm font-bold">✓</span>
+        <div className="absolute top-2 right-2 min-w-[24px] h-6 px-1.5 bg-green-500 rounded-full flex items-center justify-center shadow-sm z-10">
+          <span className="text-white text-xs font-bold">{quantity}</span>
         </div>
       )}
       <div className="flex flex-col gap-2 flex-grow w-full">
-        <div className="w-full h-20 bg-gray-100 rounded flex items-center justify-center overflow-hidden shrink-0">
+        <div className="w-full h-20 bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden shrink-0">
           {imagen && imagen !== '/placeholder.svg' ? (
             <img src={imagen} alt={nombre} className="w-full h-full object-cover" />
           ) : (
@@ -360,6 +401,55 @@ function ExtraCard({ id, nombre, precio, imagen, selected, onToggle, disabled = 
           )}
         </div>
       </div>
-    </button>
+
+      {/* Selector de cantidad */}
+      {!disabled && (
+        <div className="mt-2.5 pt-2 border-t border-gray-200/70 flex items-center justify-between gap-2">
+          {selected ? (
+            <div
+              className="flex items-center justify-between w-full bg-white rounded-lg border border-green-300 p-0.5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={onDecrement}
+                aria-label={`Quitar una unidad de ${nombre}`}
+                className="w-7 h-7 rounded-md flex items-center justify-center text-gray-700 hover:bg-red-50 hover:text-red-600 transition-colors"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-sm font-bold text-gray-900 select-none">
+                {quantity}
+              </span>
+              <button
+                type="button"
+                onClick={onIncrement}
+                disabled={reachedMax}
+                aria-label={`Agregar una unidad de ${nombre}`}
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
+                  reachedMax
+                    ? 'text-gray-300 cursor-not-allowed'
+                    : 'text-green-700 hover:bg-green-100'
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onIncrement();
+              }}
+              className="w-full py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Agregar</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

@@ -1,27 +1,78 @@
 "use client";
 
 import Image from 'next/image';
+import { Check } from 'lucide-react';
 
 interface PizzaVarietyCardProps {
   id: string;
   name: string;
-  description: string;
-  ingredients: string[];
+  description?: string;
+  ingredients?: string[];
   image?: string;
   popular?: boolean;
+  compact?: boolean;
   selected: boolean;
   onClick: () => void;
 }
 
 export function PizzaVarietyCard({
   name,
-  description,
-  ingredients,
+  description = '',
+  ingredients = [],
   image,
   popular = false,
+  compact = false,
   selected,
   onClick,
 }: PizzaVarietyCardProps) {
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={selected}
+        className={`
+          group relative flex flex-col items-center justify-between
+          p-2 rounded-2xl border-2 transition-all duration-200
+          transform hover:-translate-y-0.5 active:scale-95 text-center overflow-hidden w-full
+          ${
+            selected
+              ? 'border-orange-500 bg-gradient-to-br from-orange-50 to-red-50 shadow-md ring-2 ring-orange-200'
+              : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
+          }
+        `}
+      >
+        {selected && (
+          <div className="absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-full bg-orange-500 text-white flex items-center justify-center shadow-sm">
+            <Check className="w-3 h-3 stroke-[3]" />
+          </div>
+        )}
+
+        <div className="w-full aspect-square relative rounded-xl overflow-hidden bg-gray-100 mb-2">
+          <Image
+            src={image || '/placeholder.svg'}
+            alt={name}
+            fill
+            className="object-cover transition-transform duration-200 group-hover:scale-105"
+            onError={(e: any) => {
+              if (e.target.src !== '/placeholder.svg') {
+                e.target.src = '/placeholder.svg';
+              }
+            }}
+          />
+        </div>
+
+        <span
+          className={`text-xs font-bold leading-tight line-clamp-2 w-full px-0.5 ${
+            selected ? 'text-orange-700' : 'text-gray-800 group-hover:text-gray-900'
+          }`}
+        >
+          {name}
+        </span>
+      </button>
+    );
+  }
+
   return (
     <button
       onClick={onClick}

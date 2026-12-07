@@ -117,17 +117,34 @@ export const getImagePath = (itemName: string, defaultImage?: string): string =>
   
   // 3. Fallbacks estrictos por nombre si no hay imagen en BD (como último recurso)
   
-  // Primero intentar con el nombre COMPLETO (sin strip de Zero/Tradicional)
+  // Primero intentar con el nombre COMPLETO (sin prefijo "Pizza " ni tamaño)
   const fullNormalizedName = normalizeText(
-    itemName.replace(/\s*\((Familiar|Mediana|Personal|Grande)\)/gi, '').toLowerCase().trim()
+    itemName
+      .replace(/^pizza\s+/i, '')
+      .replace(/\s*\((Familiar|Mediana|Personal|Grande)\)/gi, '')
+      .toLowerCase()
+      .trim()
   )
   
-  // Luego con nombre limpio (sin Zero, Tradicional al final)
+  // Luego con nombre limpio (sin prefijo "Pizza ", tamaño ni Zero/Tradicional al final)
   const cleanName = itemName
+    .replace(/^pizza\s+/i, '')
     .replace(/\s*\((Familiar|Mediana|Personal|Grande)\)/gi, '')
     .replace(/\s*(Tradicional|Zero)$/gi, '')
     .toLowerCase()
     .trim()
+
+  // Casos especiales con extensión o nombre de archivo distinto a .jpg
+  if (fullNormalizedName.includes('gauchitos x24') || fullNormalizedName.includes('gauchitosx24')) {
+    return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/acompa%C3%B1amientos%2FGauchitosx24.webp?alt=media`
+  }
+  if (
+    fullNormalizedName.includes('personalizada') ||
+    fullNormalizedName.includes('armar') ||
+    fullNormalizedName === 'doble muzza'
+  ) {
+    return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/pizzas%2F1781109313438_doble_muzza.jpg?alt=media`
+  }
   
   // Buscar en el mapeo: primero nombre completo, luego nombre limpio
   const normalizedName = imageMap[fullNormalizedName] ? fullNormalizedName : normalizeText(cleanName)
@@ -143,7 +160,9 @@ export const getImagePath = (itemName: string, defaultImage?: string): string =>
   if (isBebidaFallback) folder = 'bebidas';
   else if (isAcompFallback) folder = 'acompañamientos';
 
-  const url = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(folder)}%2F${encodeURIComponent(mappedName + '.jpg')}?alt=media`;
+  const hasExtension = /\.(jpg|jpeg|png|webp|svg)$/i.test(mappedName);
+  const finalFileName = hasExtension ? mappedName : `${mappedName}.jpg`;
+  const url = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(folder)}%2F${encodeURIComponent(finalFileName)}?alt=media`;
   return url;
 }
 

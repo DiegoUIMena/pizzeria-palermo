@@ -44,6 +44,7 @@ export function mapMercadoPagoStatus(mpStatus?: string): PaymentStatus {
     case 'processed':
     case 'approved':
       return 'paid';
+    case 'processing':
     case 'in_process':
     case 'pending':
     case 'action_required':
@@ -75,6 +76,7 @@ export function getMercadoPagoErrorMessage(statusDetail?: string): string {
     bad_filled_date: 'Revisa la fecha de vencimiento de tu tarjeta.',
     cc_rejected_bad_filled_other: 'Revisa los datos ingresados de tu tarjeta.',
     bad_filled_other: 'Revisa los datos ingresados de tu tarjeta.',
+    bad_filled_card_data: 'Revisa los datos ingresados de tu tarjeta (número, fecha de vencimiento o CVV).',
     cc_rejected_bad_filled_security_code: 'Revisa el código de seguridad (CVV) de tu tarjeta.',
     bad_filled_security_code: 'Revisa el código de seguridad (CVV) de tu tarjeta.',
     cc_rejected_blacklist: 'No pudimos procesar tu pago con esta tarjeta. Intenta con otro medio.',
@@ -96,6 +98,9 @@ export function getMercadoPagoErrorMessage(statusDetail?: string): string {
     other_reason: 'Tu banco rechazó el pago. Intenta nuevamente o usa otra tarjeta.',
     pending_contingency: 'Estamos procesando tu pago. Te avisaremos en breve.',
     pending_review_manual: 'Tu pago está en revisión de seguridad. Te avisaremos apenas se confirme.',
+    in_process: 'Estamos procesando tu pago. Te avisaremos en breve.',
+    processing: 'Estamos procesando tu pago. Te avisaremos en breve.',
+    rejected_by_issuer: 'Tu banco rechazó el pago. Intenta nuevamente o usa otra tarjeta.',
   };
 
   if (statusDetail && messages[statusDetail]) {
@@ -197,14 +202,29 @@ export class MercadoPagoProvider implements PaymentProvider {
       });
     } catch (sdkError: any) {
       // En Orders API (/v1/orders), los rechazos de tarjeta (ej. fondos insuficientes,
-      // max_attempts_exceeded, CVV inválido) retornan HTTP 402 con el detalle en sdkError.data
-      const parsedError = typeof sdkError === 'string' ? (() => { try { return JSON.parse(sdkError); } catch { return null; } })() : sdkError;
-      const orderData = parsedError?.data;
-      if (parsedError?.status === 402 || orderData?.transactions?.payments?.[0]) {
+      // max_attempts_exceeded, CVV inválido) retornan HTTP 402.
+      // En mercadopago SDK v3 (MPPaymentError), el JSON viene serializado en sdkError.error.
+      const tryParseJson = (val: unknown): any => {
+        if (typeof val !== 'string') return val;
+        try {
+          return JSON.parse(val);
+        } catch {
+          return null;
+        }
+      };
+
+      const parsedTop = tryParseJson(sdkError);
+      const parsedNested = tryParseJson(parsedTop?.error);
+      const orderData = parsedTop?.data || parsedNested?.data;
+      const httpStatus = parsedTop?.status || parsedNested?.status;
+
+      if (httpStatus === 402 || orderData?.transactions?.payments?.[0]) {
+        const rejectedPayment = orderData?.transactions?.payments?.[0];
         logger.warn('MercadoPagoProvider.createBrickPayment: Pago rechazado por Mercado Pago (402)', {
           orderId: input.orderId,
           mpOrderId: orderData?.id,
-          statusDetail: orderData?.transactions?.payments?.[0]?.status_detail,
+          mpPaymentId: rejectedPayment?.id,
+          statusDetail: rejectedPayment?.status_detail || orderData?.status_detail,
         });
         response = orderData || { status: 'failed', status_detail: 'rejected' };
       } else {

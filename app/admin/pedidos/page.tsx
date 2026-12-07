@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react"
+import { formatComandaItemName, formatComandaHalfLabel } from "@/lib/comanda-format"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -43,7 +44,8 @@ import {
 import { useFormattedAdminOrders } from "../../../hooks/useAdminOrders"
 import { useAlarms } from "../context/AlarmsContext"
 import { db } from "@/lib/firebase"
-import { doc, updateDoc } from "firebase/firestore"
+import { doc, updateDoc, collection, query, where, onSnapshot } from "firebase/firestore"
+import { DeliveryCashStandbyDock, type CashStandbyOrder } from "./components/DeliveryCashStandbyDock"
 import { getFunctions, httpsCallable } from "firebase/functions"
 import { useToast } from "../../../hooks/use-toast"
 import {
@@ -254,6 +256,7 @@ export default function AdminPedidos() {
   const [pedidosConPocoTiempo, setPedidosConPocoTiempo] = useState<Set<string>>(new Set())
   const [pedidosConFaltaPago, setPedidosConFaltaPago] = useState<Set<string>>(new Set())
   const [pedidosConFaltaRepartidor, setPedidosConFaltaRepartidor] = useState<Set<string>>(new Set())
+  const [pedidosConFaltaTiempo, setPedidosConFaltaTiempo] = useState<Set<string>>(new Set())
   // Cronómetro de delivery: timestamp (ms) de inicio cuando pasa a "En camino"
   const [deliveryStartTimes, setDeliveryStartTimes] = useState<Record<string, number>>(() => {
     if (typeof window === 'undefined') return {}
@@ -274,6 +277,44 @@ export default function AdminPedidos() {
 
   // Estado para tracking de botones en proceso (aunque con optimistic update no es necesario)
   const [botonesEnProceso, setBotonesEnProceso] = useState<Set<string>>(new Set())
+  const [cashStandbyOrders, setCashStandbyOrders] = useState<CashStandbyOrder[]>([])
+  const [morphingToCashStandby, setMorphingToCashStandby] = useState<Set<string>>(new Set())
+
+  // Escuchar en tiempo real todos los pedidos delivery en efectivo pendientes de rendición
+  // Persiste aunque se cierre el sistema, cambie el turno o pase al día siguiente
+  useEffect(() => {
+    const q = query(
+      collection(db, "orders"),
+      where("deliveryCashPending", "==", true)
+    );
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: CashStandbyOrder[] = snapshot.docs.map((docSnap) => {
+          const data: any = docSnap.data();
+          const rawNum =
+            data.orderNumber ||
+            data.numeroPedido ||
+            docSnap.id.slice(-4).toUpperCase();
+          return {
+            documentId: docSnap.id,
+            orderNumber: String(rawNum).replace("#", "").trim(),
+            total: Number(data.total || 0),
+            repartidor: data.repartidorAsignado || data.deliveryDriverName || undefined,
+            cliente: data.cliente?.nombre || undefined,
+            pendingAt: data.deliveryCashPendingAt || undefined,
+          };
+        });
+        // Ordenar por fecha de entrada a standby (más antiguo primero)
+        list.sort((a, b) => (a.pendingAt || "").localeCompare(b.pendingAt || ""));
+        setCashStandbyOrders(list);
+      },
+      (err) => {
+        console.error("Error al escuchar pedidos en standby de efectivo:", err);
+      }
+    );
+    return () => unsubscribe();
+  }, []);
 
   // Estado para repartidores y envío de WhatsApp
   const [repartidores, setRepartidores] = useState<DeliveryDriverContact[]>([])
@@ -330,6 +371,18 @@ export default function AdminPedidos() {
 
   const { pedidos, isLoading, error, actualizarEstado: actualizarEstadoOriginal } = useFormattedAdminOrders(filtroEstado)
   const { toast } = useToast()
+
+  const handleConfirmCashDelivered = useCallback(async (documentId: string) => {
+    await updateDoc(doc(db, "orders", documentId), {
+      deliveryCashPending: false,
+      deliveryCashConfirmedAt: new Date().toISOString(),
+      paymentStatus: "paid",
+    });
+    toast({
+      title: "Dinero confirmado",
+      description: "La rendición en efectivo del delivery fue registrada y el pedido pasó a Pagado.",
+    });
+  }, [toast]);
   
   // Usar el contexto global de alarmas
   const { 
@@ -492,6 +545,11 @@ export default function AdminPedidos() {
       });
     }
 
+    const esEfectivoDelivery =
+      esDelivery &&
+      nuevoEstado === "Entregado" &&
+      String(pedidoActual?.metodoPago || "").toLowerCase().includes("efectivo");
+
     // 🛵 Lógica especial para Delivery: detener cronómetro, registrar tiempo y disparar animación al pasar a "Entregado"
     if (esDelivery && nuevoEstado === "Entregado") {
       const nowMs = Date.now();
@@ -526,6 +584,12 @@ export default function AdminPedidos() {
 
       // 3. Pausa visual para apreciar el check animado con la moto fija al lado del cronómetro
       await new Promise(resolve => setTimeout(resolve, 950));
+
+      // 4. Si es Delivery con Efectivo: animar contracción hacia el costado derecho (standby)
+      if (esEfectivoDelivery) {
+        setMorphingToCashStandby(prev => new Set(prev).add(pedidoId));
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
 
       // Limpiar startTime de localStorage tras finalizar
       setDeliveryStartTimes(prev => {
@@ -563,12 +627,23 @@ export default function AdminPedidos() {
     setBotonesEnProceso(prev => new Set(prev).add(pedidoId));
 
     try {
+      // Si es Delivery en Efectivo, marcar en Firestore como pendiente de rendición de dinero
+      if (esEfectivoDelivery) {
+        await updateDoc(doc(db, "orders", pedidoId), {
+          deliveryCashPending: true,
+          deliveryCashPendingAt: new Date().toISOString(),
+          paymentStatus: "pending",
+        });
+      }
+
       // Actualizar el estado en Firebase esperando confirmación
       await actualizarEstadoOriginal(pedidoId, nuevoEstado, extraOptions);
       if (nuevoEstado === "Entregado") {
         toast({
-          title: "Pedido entregado",
-          description: esDelivery && extraOptions?.deliveryDurationSeconds !== undefined
+          title: esEfectivoDelivery ? "Pedido entregado — Esperando efectivo" : "Pedido entregado",
+          description: esEfectivoDelivery
+            ? "El pedido quedó en espera al costado derecho hasta confirmar la entrega del dinero."
+            : esDelivery && extraOptions?.deliveryDurationSeconds !== undefined
             ? `Pedido entregado en ${formatDeliveryStopwatch(extraOptions.deliveryDurationSeconds)}.`
             : "El pedido ha sido marcado como entregado y finalizado correctamente.",
         });
@@ -591,6 +666,12 @@ export default function AdminPedidos() {
           if (!prev[pedidoId]) return prev;
           const next = { ...prev };
           delete next[pedidoId];
+          return next;
+        });
+        setMorphingToCashStandby(prev => {
+          if (!prev.has(pedidoId)) return prev;
+          const next = new Set(prev);
+          next.delete(pedidoId);
           return next;
         });
       }
@@ -804,6 +885,39 @@ export default function AdminPedidos() {
 
   // Función para imprimir la comanda
   const imprimirComanda = (pedido: Pedido) => {
+    // 🛡️ VERIFICACIÓN: Exigir que se haya establecido un tiempo estimado antes de imprimir
+    const tieneTiempoAsignado = Boolean(
+      tiemposEstimados[pedido.documentId] ||
+      pedido.tiempoEstimadoMinutos ||
+      cuentasRegresivas[pedido.documentId] !== undefined
+    );
+
+    if (!tieneTiempoAsignado) {
+      setPedidosConFaltaTiempo(prev => {
+        const next = new Set(prev);
+        next.delete(pedido.documentId);
+        return next;
+      });
+      if (typeof window !== 'undefined') {
+        requestAnimationFrame(() => {
+          setPedidosConFaltaTiempo(prev => new Set(prev).add(pedido.documentId));
+          setTimeout(() => {
+            setPedidosConFaltaTiempo(prev => {
+              const next = new Set(prev);
+              next.delete(pedido.documentId);
+              return next;
+            });
+          }, 1450);
+        });
+      }
+      toast({
+        title: "Tiempo requerido",
+        description: "Debes establecer el tiempo estimado del pedido antes de imprimir la comanda.",
+        variant: "destructive"
+      });
+      return;
+    }
+
     // Guardar el pedido en el estado y abrir el modal
     setPedidoAImprimir(pedido)
     setModalImpresionAbierto(true)
@@ -1551,7 +1665,16 @@ export default function AdminPedidos() {
         </div>
         <div className="grid gap-6">
           {pedidosFiltrados.map(pedido => (
-            <Card key={pedido.documentId} className={`relative hover:shadow-md transition-shadow ${pedidosNuevosSinAtender.has(pedido.documentId) ? 'border-2 border-red-500 animate-pulse' : ''}`}>
+            <Card
+              key={pedido.documentId}
+              className={`relative hover:shadow-md transition-all duration-500 ${
+                pedidosNuevosSinAtender.has(pedido.documentId) ? 'border-2 border-red-500 animate-pulse' : ''
+              } ${
+                morphingToCashStandby.has(pedido.documentId)
+                  ? 'translate-x-[40%] scale-50 rounded-full opacity-0 pointer-events-none'
+                  : ''
+              }`}
+            >
               {/* Botón de cancelar ubicado en el extremo superior derecho del contenedor */}
               {pedido.estado !== "Entregado" && pedido.estado !== "Cancelado" && (
                 <button
@@ -1948,9 +2071,11 @@ export default function AdminPedidos() {
                                 variant="ghost"
                                 onClick={() => handleIniciarTiempoDirecto(pedido.documentId)}
                                 className={`h-8 px-3 mx-0.5 text-xs font-bold rounded-md transition-colors shadow-xs flex items-center gap-1.5 ${
-                                  tieneTiempoAsignado
-                                    ? "bg-gray-100 hover:bg-gray-200 text-gray-900 border border-gray-200 dark:bg-zinc-700 dark:hover:bg-zinc-600 dark:text-white dark:border-zinc-600"
-                                    : "bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold ring-2 ring-emerald-400/40"
+                                  pedidosConFaltaTiempo.has(pedido.documentId)
+                                    ? "animate-missing-driver text-white"
+                                    : tieneTiempoAsignado
+                                      ? "bg-gray-100 hover:bg-gray-200 text-gray-900 border border-gray-200 dark:bg-zinc-700 dark:hover:bg-zinc-600 dark:text-white dark:border-zinc-600"
+                                      : "bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold ring-2 ring-emerald-400/40"
                                 }`}
                                 title={
                                   tieneTiempoAsignado
@@ -2484,13 +2609,7 @@ export default function AdminPedidos() {
                       sizeLetter = match[1].charAt(0).toUpperCase()
                     }
                   }
-                  const nombreSinTamano = item.nombre
-                    .replace(/^\s*pizza\s+personalizada\s*$/i, 'Personalizada')
-                    .replace(/\s*\((?:familiar|mediana|personal|grande|f|m|p|g)\)\s*$/i, '')
-                    .trim()
                   const isDuo = item.pizzaType === 'duo'
-                  const half1Variety = item.half1?.variety || item.pizza1 || 'Personalizada'
-                  const half2Variety = item.half2?.variety || item.pizza2 || 'Personalizada'
                   const half1Extras = [
                     ...(item.half1?.simpleIngredients || []),
                     ...(item.half1?.premiumIngredients || []),
@@ -2499,16 +2618,16 @@ export default function AdminPedidos() {
                     ...(item.half2?.simpleIngredients || []),
                     ...(item.half2?.premiumIngredients || []),
                   ]
-                  const displayName = isDuo ? 'Pizza DUO' : nombreSinTamano
+                  const displayName = formatComandaItemName(item.nombre, isDuo)
 
                   if (isDuo) {
-                    detalles.push(`Mitad 1: ${half1Variety}`)
+                    detalles.push(formatComandaHalfLabel(1, item.half1?.variety || item.pizza1))
                     if (half1Extras.length) {
                       half1Extras.forEach((ex: string) => detalles.push(`+ ${ex}`))
                     }
 
                     detalles.push('\u00A0')
-                    detalles.push(`Mitad 2: ${half2Variety}`)
+                    detalles.push(formatComandaHalfLabel(2, item.half2?.variety || item.pizza2))
                     if (half2Extras.length) {
                       half2Extras.forEach((ex: string) => detalles.push(`+ ${ex}`))
                     }
@@ -2673,6 +2792,12 @@ export default function AdminPedidos() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Dock lateral derecho de pedidos Delivery en Efectivo pendientes de rendición */}
+      <DeliveryCashStandbyDock
+        orders={cashStandbyOrders}
+        onConfirmCashDelivered={handleConfirmCashDelivered}
+      />
     </div>
   )
 }

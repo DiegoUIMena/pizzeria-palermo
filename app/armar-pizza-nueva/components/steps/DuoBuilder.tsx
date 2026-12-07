@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { PizzaConfig } from '../PizzaBuilderWizard';
 import { IngredientChip } from '../cards/IngredientChip';
+import { PizzaVarietyCard } from '../cards/PizzaVarietyCard';
 import { usePizzaBuilderData } from '../../hooks/usePizzaBuilderData';
 import { useCart } from '@/app/context/CartContext';
 import { useRouter } from 'next/navigation';
@@ -377,22 +378,17 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
                 <p className="text-sm text-gray-600">Cargando variedades...</p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 max-h-60 overflow-y-auto">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[340px] overflow-y-auto pr-1">
                 {pizzasParaDuo.map((variety) => (
-                  <button
+                  <PizzaVarietyCard
                     key={variety.id}
+                    id={variety.id}
+                    name={variety.nombre}
+                    image={getPizzaImagePath(variety.imagen, variety.nombre)}
+                    compact
+                    selected={currentHalf.variety === variety.nombre}
                     onClick={() => updateHalf(activeHalf, { variety: variety.nombre })}
-                    className={`
-                      p-3 rounded-lg border-2 transition-all text-sm font-medium
-                      ${
-                        currentHalf.variety === variety.nombre
-                          ? 'border-orange-500 bg-orange-50 text-orange-700'
-                          : 'border-gray-300 bg-white hover:border-orange-300 text-gray-700'
-                      }
-                    `}
-                  >
-                    {variety.nombre}
-                  </button>
+                  />
                 ))}
               </div>
             )}
@@ -408,13 +404,19 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
             <>
               {/* Simples */}
               {ingredientesSimples.length > 0 && (
-                <div className="mb-4">
-                  <p className="text-sm text-gray-600 mb-2">Simples (${simplePrice.toLocaleString('es-CL')})</p>
-                  <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+                <div className="mb-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-sm font-semibold text-gray-700">🥬 Simples</p>
+                    <span className="text-xs font-semibold text-green-600 bg-green-50 px-2.5 py-1 rounded-full">
+                      ${simplePrice.toLocaleString('es-CL')} c/u
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[280px] overflow-y-auto pr-1">
                     {ingredientesSimples.map((ing) => (
                       <IngredientChip
                         key={ing.id}
                         name={getIngredientDisplayName(ing, tamano)}
+                        rawName={ing.nombre}
                         price={simplePrice}
                         type="simple"
                         selected={currentHalf?.simpleIngredients?.includes(ing.nombre) || false}
@@ -428,12 +430,18 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
               {/* Premium */}
               {ingredientesPremium.length > 0 && (
                 <div>
-                  <p className="text-sm text-gray-600 mb-2">Premium (${premiumPrice.toLocaleString('es-CL')})</p>
-                  <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-sm font-semibold text-gray-700">✨ Premium</p>
+                    <span className="text-xs font-semibold text-purple-600 bg-purple-50 px-2.5 py-1 rounded-full">
+                      ${premiumPrice.toLocaleString('es-CL')} c/u
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[280px] overflow-y-auto pr-1">
                     {ingredientesPremium.map((ing) => (
                       <IngredientChip
                         key={ing.id}
                         name={getIngredientDisplayName(ing, tamano, true)}
+                        rawName={ing.nombre}
                         price={premiumPrice}
                         type="premium"
                         selected={currentHalf?.premiumIngredients?.includes(ing.nombre) || false}

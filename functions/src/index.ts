@@ -3295,6 +3295,7 @@ export const processMercadoPagoPayment = onCall({ cors: true }, async (request) 
     }
 
     if (
+      mpResult.status === "processing" ||
       mpResult.status === "in_process" ||
       mpResult.status === "pending" ||
       mpResult.status === "action_required" ||

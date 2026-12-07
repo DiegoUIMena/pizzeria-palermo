@@ -15,6 +15,15 @@ function normalizeMenuName(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
+function groupIdsWithQuantity(ids?: string[]): Array<[string, number]> {
+  if (!ids || ids.length === 0) return [];
+  const counts = new Map<string, number>();
+  ids.forEach((id) => {
+    counts.set(id, (counts.get(id) || 0) + 1);
+  });
+  return Array.from(counts.entries());
+}
+
 interface OrderSummaryProps {
   config: PizzaConfig;
   onAddToCart?: () => void;
@@ -175,14 +184,14 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
 
     items.push(baseItem);
 
-    config.extrasSeleccionados?.salsas?.forEach((salsaId) => {
+    groupIdsWithQuantity(config.extrasSeleccionados?.salsas).forEach(([salsaId, qty]) => {
       const salsa = salsas.find((s) => s.id === salsaId);
       if (salsa) {
-        items.push({ nombre: salsa.nombre, cantidad: 1, precio: salsa.precio });
+        items.push({ nombre: salsa.nombre, cantidad: qty, precio: salsa.precio });
       }
     });
 
-    config.extrasSeleccionados?.bebidas?.forEach((bebidaId) => {
+    groupIdsWithQuantity(config.extrasSeleccionados?.bebidas).forEach(([bebidaId, qty]) => {
       // Soportar variantes con sufijo -familiar / -mediana
       let bebida = bebidas.find((b) => b.id === bebidaId) as any;
       let displayName: string | null = null;
@@ -191,7 +200,7 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
         if (m) {
           const baseId = m[1];
           const variant = m[2];
-            bebida = bebidas.find((b) => b.id === baseId) as any;
+          bebida = bebidas.find((b) => b.id === baseId) as any;
           if (bebida) {
             displayName = variant === 'familiar' ? `${bebida.nombre} Tradicional` : `${bebida.nombre} Zero`;
           }
@@ -199,14 +208,14 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
       }
 
       if (bebida) {
-        items.push({ nombre: displayName || bebida.nombre, cantidad: 1, precio: bebida.precio });
+        items.push({ nombre: displayName || bebida.nombre, cantidad: qty, precio: bebida.precio });
       }
     });
 
-    config.extrasSeleccionados?.otros?.forEach((extraId) => {
+    groupIdsWithQuantity(config.extrasSeleccionados?.otros).forEach(([extraId, qty]) => {
       const extra = otrosExtras.find((e) => e.id === extraId);
       if (extra) {
-        items.push({ nombre: extra.nombre, cantidad: 1, precio: extra.precio });
+        items.push({ nombre: extra.nombre, cantidad: qty, precio: extra.precio });
       }
     });
 
@@ -420,13 +429,15 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
             <div className="flex-1">
               <p className="font-medium text-gray-800">Salsas</p>
               <div className="mt-1 space-y-1">
-                {config.extrasSeleccionados.salsas.map((salsaId) => {
+                {groupIdsWithQuantity(config.extrasSeleccionados.salsas).map(([salsaId, qty]) => {
                   const salsa = salsas.find(s => s.id === salsaId);
                   return salsa ? (
                     <div key={salsaId} className="flex justify-between items-center text-sm">
-                      <span className="text-gray-600">{salsa.nombre}</span>
+                      <span className="text-gray-600">
+                        {qty > 1 ? `${qty}x ` : ''}{salsa.nombre}
+                      </span>
                       <span className="text-orange-600 font-semibold">
-                        ${salsa.precio.toLocaleString('es-CL')}
+                        ${(salsa.precio * qty).toLocaleString('es-CL')}
                       </span>
                     </div>
                   ) : null;
@@ -443,7 +454,7 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
             <div className="flex-1">
               <p className="font-medium text-gray-800">Bebidas</p>
               <div className="mt-1 space-y-1">
-                {config.extrasSeleccionados.bebidas.map((bebidaId) => {
+                {groupIdsWithQuantity(config.extrasSeleccionados.bebidas).map(([bebidaId, qty]) => {
                   let bebida = bebidas.find(b => b.id === bebidaId);
                   let displayName: string | null = null;
                   if (!bebida) {
@@ -459,9 +470,11 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                   }
                   return bebida ? (
                     <div key={bebidaId} className="flex justify-between items-center text-sm">
-                      <span className="text-gray-600">{displayName || bebida.nombre}</span>
+                      <span className="text-gray-600">
+                        {qty > 1 ? `${qty}x ` : ''}{displayName || bebida.nombre}
+                      </span>
                       <span className="text-orange-600 font-semibold">
-                        ${bebida.precio.toLocaleString('es-CL')}
+                        ${(bebida.precio * qty).toLocaleString('es-CL')}
                       </span>
                     </div>
                   ) : null;
@@ -478,13 +491,15 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
             <div className="flex-1">
               <p className="font-medium text-gray-800">Acompañamientos</p>
               <div className="mt-1 space-y-1">
-                {config.extrasSeleccionados.otros.map((extraId) => {
+                {groupIdsWithQuantity(config.extrasSeleccionados.otros).map(([extraId, qty]) => {
                   const extra = otrosExtras.find(e => e.id === extraId);
                   return extra ? (
                     <div key={extraId} className="flex justify-between items-center text-sm">
-                      <span className="text-gray-600">{extra.nombre}</span>
+                      <span className="text-gray-600">
+                        {qty > 1 ? `${qty}x ` : ''}{extra.nombre}
+                      </span>
                       <span className="text-orange-600 font-semibold">
-                        ${extra.precio.toLocaleString('es-CL')}
+                        ${(extra.precio * qty).toLocaleString('es-CL')}
                       </span>
                     </div>
                   ) : null;

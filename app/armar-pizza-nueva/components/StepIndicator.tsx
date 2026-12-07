@@ -4,14 +4,18 @@ interface StepIndicatorProps {
   currentStep: number;
   totalSteps: number;
   pizzaType: 'normal' | 'duo' | null;
+  baseType?: 'menu' | 'custom' | null;
 }
 
-export function StepIndicator({ currentStep, totalSteps, pizzaType }: StepIndicatorProps) {
+export function StepIndicator({ currentStep, totalSteps, pizzaType, baseType }: StepIndicatorProps) {
   const getStepLabels = () => {
     if (pizzaType === 'duo') {
       return ['Tipo de Pizza', 'Tamaño', 'Configurar Mitad 1', 'Configurar Mitad 2'];
     }
-    return ['Tipo', 'Base', 'Variedad/Tamaño', 'Tamaño', 'Ingredientes', 'Personalizar'];
+    if (baseType === 'custom') {
+      return ['Tipo', 'Base', 'Tamaño', 'Ingredientes', 'Personalizar'];
+    }
+    return ['Tipo', 'Base', 'Variedad', 'Tamaño', 'Ingredientes', 'Personalizar'];
   };
 
   const labels = getStepLabels();

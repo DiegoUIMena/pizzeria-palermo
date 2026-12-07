@@ -110,11 +110,12 @@ export function Step5IngredientsSelector({
                   ${simplePrice.toLocaleString('es-CL')} c/u
                 </span>
               </div>
-              <div className="flex flex-wrap gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                 {ingredientesSimples.map((ingredient) => (
                   <IngredientChip
                     key={ingredient.id}
                     name={getIngredientDisplayName(ingredient, tamano)}
+                    rawName={ingredient.nombre}
                     price={simplePrice}
                     type="simple"
                     selected={config.simpleIngredients.includes(ingredient.nombre)}
@@ -136,11 +137,12 @@ export function Step5IngredientsSelector({
                   ${premiumPrice.toLocaleString('es-CL')} c/u
                 </span>
               </div>
-              <div className="flex flex-wrap gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                 {ingredientesPremium.map((ingredient) => (
                   <IngredientChip
                     key={ingredient.id}
                     name={getIngredientDisplayName(ingredient, tamano, true)}
+                    rawName={ingredient.nombre}
                     price={premiumPrice}
                     type="premium"
                     selected={config.premiumIngredients.includes(ingredient.nombre)}

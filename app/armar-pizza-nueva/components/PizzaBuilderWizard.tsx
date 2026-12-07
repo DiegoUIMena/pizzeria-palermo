@@ -172,18 +172,15 @@ export function PizzaBuilderWizard() {
     },
   });
 
-  const totalSteps = config.type === 'duo' ? 4 : 6;
+  const isNormalCustom = config.type === 'normal' && config.baseType === 'custom';
+  const totalSteps = config.type === 'duo' ? 4 : isNormalCustom ? 5 : 6;
 
   const handleNext = () => {
-    if (currentStep < totalSteps) {
-      setCurrentStep(currentStep + 1);
-    }
+    setCurrentStep((prev) => (prev < totalSteps ? prev + 1 : prev));
   };
 
   const handleBack = () => {
-    if (currentStep > 1) {
-      setCurrentStep(currentStep - 1);
-    }
+    setCurrentStep((prev) => (prev > 1 ? prev - 1 : prev));
   };
 
   const updateConfig = (updates: Partial<PizzaConfig>) => {
@@ -274,8 +271,14 @@ export function PizzaBuilderWizard() {
       
       addItem(cartItem);
 
+      const countById = (ids?: string[]) => {
+        const map = new Map<string, number>();
+        (ids || []).forEach((id) => map.set(id, (map.get(id) || 0) + 1));
+        return Array.from(map.entries());
+      };
+
       // 2. Agregar salsas seleccionadas al carrito
-      config.extrasSeleccionados?.salsas?.forEach(salsaId => {
+      countById(config.extrasSeleccionados?.salsas).forEach(([salsaId, quantity]) => {
         const salsa = salsas.find(s => s.id === salsaId);
         if (salsa) {
           addItem({
@@ -283,13 +286,13 @@ export function PizzaBuilderWizard() {
             name: salsa.nombre,
             price: salsa.precio,
             image: getExtraImagePath(salsa.nombre, salsa.imagen),
-            quantity: 1,
+            quantity,
           });
         }
       });
 
       // 3. Agregar bebidas seleccionadas al carrito
-      config.extrasSeleccionados?.bebidas?.forEach(bebidaId => {
+      countById(config.extrasSeleccionados?.bebidas).forEach(([bebidaId, quantity]) => {
         let bebida = bebidas.find(b => b.id === bebidaId);
         let displayName: string | null = null;
         if (!bebida) {
@@ -309,13 +312,13 @@ export function PizzaBuilderWizard() {
             name: displayName || bebida.nombre,
             price: bebida.precio,
             image: getExtraImagePath(displayName || bebida.nombre, bebida.imagen),
-            quantity: 1,
+            quantity,
           });
         }
       });
 
       // 4. Agregar otros extras seleccionados al carrito
-      config.extrasSeleccionados?.otros?.forEach(extraId => {
+      countById(config.extrasSeleccionados?.otros).forEach(([extraId, quantity]) => {
         const extra = otrosExtras.find(e => e.id === extraId);
         if (extra) {
           addItem({
@@ -323,7 +326,7 @@ export function PizzaBuilderWizard() {
             name: extra.nombre,
             price: extra.precio,
             image: getExtraImagePath(extra.nombre, extra.imagen),
-            quantity: 1,
+            quantity,
           });
         }
       });
@@ -434,7 +437,7 @@ export function PizzaBuilderWizard() {
           <Step2BaseSelector
             selected={config.baseType}
             onSelect={(baseType) => {
-              updateConfig({ baseType });
+              updateConfig(baseType === 'custom' ? { baseType, variety: null } : { baseType });
               handleNext();
             }}
             onBack={handleBack}
@@ -454,7 +457,7 @@ export function PizzaBuilderWizard() {
             />
           );
         } else {
-          // Si es custom, saltamos directo a tamaño
+          // Si es custom, el paso 3 es el selector de tamaño
           return (
             <Step4SizeSelector
               selected={config.size}
@@ -470,6 +473,17 @@ export function PizzaBuilderWizard() {
           );
         }
       case 4:
+        if (isNormalCustom) {
+          // En personalizada, el paso 4 pasa directo a ingredientes (sin repetir tamaño)
+          return (
+            <Step5IngredientsSelector
+              config={config}
+              onUpdate={updateConfig}
+              onNext={handleNext}
+              onBack={handleBack}
+            />
+          );
+        }
         return (
           <Step4SizeSelector
             selected={config.size}
@@ -484,6 +498,16 @@ export function PizzaBuilderWizard() {
           />
         );
       case 5:
+        if (isNormalCustom) {
+          // En personalizada, el paso 5 es el paso final de personalización y extras
+          return (
+            <Step6CustomizationOptions
+              config={config}
+              onUpdate={updateConfig}
+              onBack={handleBack}
+            />
+          );
+        }
         return (
           <Step5IngredientsSelector
             config={config}
@@ -516,6 +540,7 @@ export function PizzaBuilderWizard() {
               currentStep={currentStep}
               totalSteps={totalSteps}
               pizzaType={config.type}
+              baseType={config.baseType}
             />
           </div>
 
@@ -530,7 +555,7 @@ export function PizzaBuilderWizard() {
           <div className="sticky top-8">
             <OrderSummary 
               config={config} 
-              onAddToCart={currentStep === 6 ? handleAddToCart : undefined}
+              onAddToCart={config.type !== 'duo' && currentStep === totalSteps ? handleAddToCart : undefined}
             />
           </div>
         </div>

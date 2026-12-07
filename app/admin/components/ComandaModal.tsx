@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Printer, CheckCircle2 } from "lucide-react"
+import { formatComandaItemName, formatComandaHalfLabel } from "@/lib/comanda-format"
 
 export function getSpecialOrderNote(notas?: string): string {
   if (!notas || typeof notas !== 'string') return ''
@@ -283,13 +284,7 @@ export default function ComandaModal({ open, onOpenChange, pedido }: ComandaModa
                     sizeLetter = match[1].charAt(0).toUpperCase()
                   }
                 }
-                const nombreSinTamano = (item.nombre || '')
-                  .replace(/^\s*pizza\s+personalizada\s*$/i, 'Personalizada')
-                  .replace(/\s*\((?:familiar|mediana|personal|grande|f|m|p|g)\)\s*$/i, '')
-                  .trim()
                 const isDuo = item.pizzaType === 'duo' || Boolean(item.half1 || item.half2)
-                const half1Variety = item.half1?.variety || item.pizza1 || 'Personalizada'
-                const half2Variety = item.half2?.variety || item.pizza2 || 'Personalizada'
                 const half1Extras = [
                   ...(item.half1?.simpleIngredients || []),
                   ...(item.half1?.premiumIngredients || []),
@@ -298,16 +293,16 @@ export default function ComandaModal({ open, onOpenChange, pedido }: ComandaModa
                   ...(item.half2?.simpleIngredients || []),
                   ...(item.half2?.premiumIngredients || []),
                 ]
-                const displayName = isDuo ? 'Pizza DUO' : nombreSinTamano
+                const displayName = formatComandaItemName(item.nombre, isDuo)
 
                 if (isDuo) {
-                  detalles.push(`Mitad 1: ${half1Variety}`)
+                  detalles.push(formatComandaHalfLabel(1, item.half1?.variety || item.pizza1))
                   if (half1Extras.length) {
                     half1Extras.forEach((ex: string) => detalles.push(`+ ${ex}`))
                   }
 
                   detalles.push('\u00A0')
-                  detalles.push(`Mitad 2: ${half2Variety}`)
+                  detalles.push(formatComandaHalfLabel(2, item.half2?.variety || item.pizza2))
                   if (half2Extras.length) {
                     half2Extras.forEach((ex: string) => detalles.push(`+ ${ex}`))
                   }
