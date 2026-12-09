@@ -70,9 +70,9 @@ export default function AdminDashboard() {
           </div>
           {nuevosPendientes > 0 && (
             <div className="relative">
-              <Button onClick={acknowledgeNuevos} variant="destructive" className="animate-pulse flex items-center gap-2">
+              <Button onClick={acknowledgeNuevos} variant="destructive" className="flex items-center gap-2">
                 <span className="inline-flex h-3 w-3 rounded-full bg-white"></span>
-                {nuevosPendientes} nuevo{nuevosPendientes>1? 's':''} pendiente
+                {nuevosPendientes} {nuevosPendientes === 1 ? 'pedido pendiente' : 'pedidos pendientes'}
               </Button>
             </div>
           )}
@@ -163,7 +163,7 @@ export default function AdminDashboard() {
                 {pedidosRecientes.map((pedido) => (
                   <div
                     key={pedido.id}
-                    className={`flex items-center justify-between p-4 rounded-lg transition-colors border ${pedido.isNuevo ? 'bg-red-50 dark:bg-red-900/30 border-red-300 dark:border-red-700 shadow-md animate-[pulse_2s_ease-in-out_infinite]' : 'bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 border-transparent'}`}
+                    className={`flex items-center justify-between p-4 rounded-lg transition-colors border ${pedido.isNuevo ? 'bg-red-50 dark:bg-red-900/30 border-red-300 dark:border-red-700 shadow-md' : 'bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 border-transparent'}`}
                   >
                     <div className="flex items-center space-x-4">
                       {getStatusIcon(pedido.estado)}

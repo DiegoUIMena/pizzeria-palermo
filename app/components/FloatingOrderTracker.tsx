@@ -260,8 +260,9 @@ export default function FloatingOrderTracker() {
   }, [needUnlock, activeOrder, playedSound])
 
   const isPaymentProcessingRoute = pathname?.startsWith('/pago')
+  const isTrackingRoute = pathname?.startsWith('/seguimiento')
 
-  if (isAdminRoute || isPaymentProcessingRoute || !activeOrder) return null
+  if (isAdminRoute || isPaymentProcessingRoute || isTrackingRoute || !activeOrder) return null
 
 
   const isReady = (activeOrder.tipoEntrega === 'Retiro' && activeOrder.estado === 'Pedido Listo') || 

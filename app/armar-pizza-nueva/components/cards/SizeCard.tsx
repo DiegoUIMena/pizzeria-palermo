@@ -34,8 +34,8 @@ export function SizeCard({
         ${disabled 
           ? 'border-gray-200 bg-gray-100 cursor-not-allowed opacity-50' 
           : selected
-            ? 'border-orange-500 bg-gradient-to-br from-orange-50 to-red-50 shadow-xl ring-4 ring-orange-200 hover:scale-105 hover:shadow-2xl'
-            : 'border-gray-200 bg-white hover:border-orange-300 hover:scale-105 hover:shadow-2xl'
+            ? 'border-pink-500 bg-gradient-to-br from-pink-50 to-red-50 shadow-xl ring-4 ring-pink-200 hover:scale-105 hover:shadow-2xl'
+            : 'border-gray-200 bg-white hover:border-pink-300 hover:scale-105 hover:shadow-2xl'
         }
       `}
     >
@@ -60,14 +60,14 @@ export function SizeCard({
       <h3 className="text-2xl font-bold text-gray-900 mb-2">{title}</h3>
 
       {/* Porciones */}
-      <p className="text-orange-600 font-semibold mb-3">{slices}</p>
+      <p className="text-pink-600 font-semibold mb-3">{slices}</p>
 
       {/* Subtítulo */}
       <p className="text-gray-600 text-sm">{subtitle}</p>
 
       {/* Indicador de selección */}
       {selected && (
-        <div className="mt-4 flex items-center justify-center gap-2 text-orange-600 font-semibold">
+        <div className="mt-4 flex items-center justify-center gap-2 text-pink-600 font-semibold">
           <span className="text-xl">✓</span>
           <span>Seleccionado</span>
         </div>

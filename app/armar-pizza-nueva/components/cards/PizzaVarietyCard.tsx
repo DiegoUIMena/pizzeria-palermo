@@ -37,13 +37,13 @@ export function PizzaVarietyCard({
           transform hover:-translate-y-0.5 active:scale-95 text-center overflow-hidden w-full
           ${
             selected
-              ? 'border-orange-500 bg-gradient-to-br from-orange-50 to-red-50 shadow-md ring-2 ring-orange-200'
-              : 'border-gray-200 bg-white hover:border-orange-300 hover:shadow-md'
+              ? 'border-pink-500 bg-gradient-to-br from-pink-50 to-red-50 shadow-md ring-2 ring-pink-200'
+              : 'border-gray-200 bg-white hover:border-pink-300 hover:shadow-md'
           }
         `}
       >
         {selected && (
-          <div className="absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-full bg-orange-500 text-white flex items-center justify-center shadow-sm">
+          <div className="absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-full bg-pink-500 text-white flex items-center justify-center shadow-sm">
             <Check className="w-3 h-3 stroke-[3]" />
           </div>
         )}
@@ -64,7 +64,7 @@ export function PizzaVarietyCard({
 
         <span
           className={`text-xs font-bold leading-tight line-clamp-2 w-full px-0.5 ${
-            selected ? 'text-orange-700' : 'text-gray-800 group-hover:text-gray-900'
+            selected ? 'text-pink-700' : 'text-gray-800 group-hover:text-gray-900'
           }`}
         >
           {name}
@@ -81,8 +81,8 @@ export function PizzaVarietyCard({
         transform hover:scale-102 hover:shadow-lg text-left overflow-hidden
         ${
           selected
-            ? 'border-orange-500 bg-gradient-to-br from-orange-50 to-red-50 shadow-lg ring-2 ring-orange-300'
-            : 'border-gray-200 bg-white hover:border-orange-300'
+            ? 'border-pink-500 bg-gradient-to-br from-pink-50 to-red-50 shadow-lg ring-2 ring-pink-300'
+            : 'border-gray-200 bg-white hover:border-pink-300'
         }
       `}
     >
@@ -143,7 +143,7 @@ export function PizzaVarietyCard({
 
           {/* Indicador de selección */}
           {selected && (
-            <div className="mt-2 flex items-center gap-2 text-orange-600 font-semibold">
+            <div className="mt-2 flex items-center gap-2 text-pink-600 font-semibold">
               <span className="text-lg">✓</span>
               <span className="text-xs">Seleccionada</span>
             </div>

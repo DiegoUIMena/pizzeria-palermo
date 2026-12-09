@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { PizzaConfig } from '../PizzaBuilderWizard';
 import { usePizzaBuilderData } from '../../hooks/usePizzaBuilderData';
 import { useBoxInventory } from '@/hooks/useBoxInventory';
@@ -82,6 +82,7 @@ export function Step6CustomizationOptions({
   const [otrosSeleccionados, setOtrosSeleccionados] = useState<string[]>(
     config.extrasSeleccionados?.otros || []
   );
+  const [showSpecialAdjustments, setShowSpecialAdjustments] = useState(false);
 
   // Actualizar config cuando cambien los extras seleccionados
   useEffect(() => {
@@ -135,39 +136,9 @@ export function Step6CustomizationOptions({
     <div className="space-y-6">
       {/* Título */}
       <div className="text-center">
-        <h2 className="text-3xl font-bold text-gray-900 mb-2">
+        <h2 className="text-3xl font-bold text-gray-900">
           Personaliza tu pizza
         </h2>
-        <p className="text-gray-600">
-          ¿Quieres hacer algún ajuste especial? (opcional)
-        </p>
-      </div>
-
-      {/* Opciones de personalización */}
-      <div className="mt-8 space-y-4">
-        <CustomizationOption
-          label="Sin orégano"
-          description="Tu pizza no llevará orégano"
-          icon="🌿"
-          checked={config.customizations.sinOregano}
-          onChange={() => toggleCustomization('sinOregano')}
-        />
-
-        <CustomizationOption
-          label="Sin queso"
-          description="Tu pizza no llevará queso"
-          icon="🧀"
-          checked={config.customizations.sinQueso}
-          onChange={() => toggleCustomization('sinQueso')}
-        />
-
-        <CustomizationOption
-          label="Sin salsa de tomate"
-          description="Tu pizza no llevará salsa de tomate"
-          icon="🍅"
-          checked={config.customizations.sinSalsaTomate}
-          onChange={() => toggleCustomization('sinSalsaTomate')}
-        />
       </div>
 
       {/* Sección de Extras: Salsas */}
@@ -278,14 +249,108 @@ export function Step6CustomizationOptions({
         </div>
       )}
 
-      {/* Botón de navegación */}
-      <div className="flex justify-start items-center mt-8 pt-6 border-t">
+      {/* Ajustes especiales desplegables (Sin orégano, Sin queso, Sin salsa de tomate) */}
+      {(() => {
+        const selectedCount = [
+          config.customizations.sinOregano,
+          config.customizations.sinQueso,
+          config.customizations.sinSalsaTomate,
+        ].filter(Boolean).length;
+
+        return (
+          <div className="mt-8">
+            <button
+              type="button"
+              onClick={() => setShowSpecialAdjustments((prev) => !prev)}
+              aria-expanded={showSpecialAdjustments}
+              className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border-2 transition-all duration-200 text-left shadow-xs ${
+                showSpecialAdjustments
+                  ? 'border-pink-500 bg-pink-50/90 text-pink-900'
+                  : 'border-pink-300 bg-gradient-to-r from-pink-50 to-fuchsia-50 hover:border-pink-500 hover:shadow-sm text-gray-900'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <SlidersHorizontal className="w-5 h-5 text-pink-600 shrink-0" />
+                <div className="min-w-0">
+                  <span className="block font-bold text-sm sm:text-base text-gray-900 leading-tight">
+                    Ajustes especiales (Sin orégano, sin queso, sin salsa)
+                  </span>
+                  <span className="block text-xs text-gray-600 mt-0.5">
+                    {showSpecialAdjustments
+                      ? 'Toca para ocultar los ajustes especiales'
+                      : 'Toca aquí si necesitas quitar algún ingrediente base (opcional)'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {selectedCount > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-pink-600 text-white">
+                    {selectedCount} {selectedCount === 1 ? 'activo' : 'activos'}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`w-5 h-5 text-pink-600 transition-transform duration-300 ${
+                    showSpecialAdjustments ? 'rotate-180' : 'rotate-0'
+                  }`}
+                />
+              </div>
+            </button>
+
+            <div
+              className={`grid transition-all duration-300 ease-in-out ${
+                showSpecialAdjustments
+                  ? 'grid-rows-[1fr] opacity-100 mt-4'
+                  : 'grid-rows-[0fr] opacity-0 mt-0'
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="space-y-3">
+                  <CustomizationOption
+                    label="Sin orégano"
+                    description="Tu pizza no llevará orégano"
+                    icon="🌿"
+                    checked={config.customizations.sinOregano}
+                    onChange={() => toggleCustomization('sinOregano')}
+                  />
+
+                  <CustomizationOption
+                    label="Sin queso"
+                    description="Tu pizza no llevará queso"
+                    icon="🧀"
+                    checked={config.customizations.sinQueso}
+                    onChange={() => toggleCustomization('sinQueso')}
+                  />
+
+                  <CustomizationOption
+                    label="Sin salsa de tomate"
+                    description="Tu pizza no llevará salsa de tomate"
+                    icon="🍅"
+                    checked={config.customizations.sinSalsaTomate}
+                    onChange={() => toggleCustomization('sinSalsaTomate')}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Botón de navegación e indicativo final */}
+      <div className="flex flex-col-reverse sm:flex-row sm:justify-between items-center gap-3 mt-8 pt-6 border-t">
         <button
           onClick={onBack}
-          className="flex items-center gap-2 px-6 py-3 text-gray-600 hover:text-gray-900 font-medium transition-colors"
+          className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 text-gray-600 hover:text-gray-900 font-medium transition-colors"
         >
           ← Volver
         </button>
+        <div className="w-full sm:w-auto flex items-center justify-center gap-3 px-5 py-3.5 rounded-xl bg-gradient-to-r from-pink-50 to-fuchsia-50 border-2 border-pink-400 shadow-sm">
+          <span className="text-2xl animate-bounce inline-block" aria-hidden="true">
+            👍
+          </span>
+          <span className="font-bold text-pink-700 text-sm sm:text-base">
+            ¡Casi terminas! Agrega al carrito y confirma tu compra.
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -310,14 +375,14 @@ function CustomizationOption({
     <label
       className={`
         flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all
-        ${checked ? 'border-orange-500 bg-orange-50' : 'border-gray-200 bg-white hover:border-gray-300'}
+        ${checked ? 'border-pink-500 bg-pink-50' : 'border-gray-200 bg-white hover:border-gray-300'}
       `}
     >
       <input
         type="checkbox"
         checked={checked}
         onChange={onChange}
-        className="w-5 h-5 text-orange-500 rounded focus:ring-orange-500"
+        className="w-5 h-5 text-pink-500 rounded focus:ring-pink-500"
       />
       <span className="text-2xl">{icon}</span>
       <div className="flex-1">
@@ -325,7 +390,7 @@ function CustomizationOption({
         <p className="text-sm text-gray-600">{description}</p>
       </div>
       {checked && (
-        <span className="text-orange-500 font-bold">✓</span>
+        <span className="text-pink-500 font-bold">✓</span>
       )}
     </label>
   );
@@ -373,7 +438,7 @@ function ExtraCard({
           ? 'opacity-60 cursor-not-allowed border-gray-200 bg-gray-50'
           : selected
             ? 'border-green-500 bg-green-50/70 shadow-sm'
-            : 'border-gray-200 bg-white hover:border-orange-300 cursor-pointer hover:shadow-sm'
+            : 'border-gray-200 bg-white hover:border-pink-300 cursor-pointer hover:shadow-sm'
         }
       `}
     >
@@ -395,7 +460,7 @@ function ExtraCard({
           {disabled ? (
             <p className="text-red-600 font-bold text-xs mt-1">Agotado (Sin caja)</p>
           ) : (
-            <p className="text-orange-600 font-bold text-sm mt-1">
+            <p className="text-pink-600 font-bold text-sm mt-1">
               ${precio.toLocaleString('es-CL')}
             </p>
           )}
@@ -442,7 +507,7 @@ function ExtraCard({
                 e.stopPropagation();
                 onIncrement();
               }}
-              className="w-full py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+              className="w-full py-1.5 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-700 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Agregar</span>

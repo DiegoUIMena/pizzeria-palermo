@@ -44,7 +44,7 @@ import {
 import { useFormattedAdminOrders } from "../../../hooks/useAdminOrders"
 import { useAlarms } from "../context/AlarmsContext"
 import { db } from "@/lib/firebase"
-import { doc, updateDoc, collection, query, where, onSnapshot } from "firebase/firestore"
+import { doc, updateDoc, deleteField, collection, query, where, onSnapshot } from "firebase/firestore"
 import { DeliveryCashStandbyDock, type CashStandbyOrder } from "./components/DeliveryCashStandbyDock"
 import { getFunctions, httpsCallable } from "firebase/functions"
 import { useToast } from "../../../hooks/use-toast"
@@ -105,6 +105,7 @@ interface Pedido {
   estado: "Pago Pendiente" | "Pago Rechazado" | "Pendiente" | "En preparación" | "En camino" | "Pedido Listo" | "Entregado" | "Cancelado"
   tipoEntrega: "Delivery" | "Retiro"
   metodoPago: string
+  pagosCombinados?: Array<{ metodo: "Efectivo" | "Tarjeta" | "Transferencia"; monto: number }>
   eraPorPagar?: boolean
   fechaCreacion: string
   tiempoEstimado?: string
@@ -257,6 +258,34 @@ export default function AdminPedidos() {
   const [pedidosConFaltaPago, setPedidosConFaltaPago] = useState<Set<string>>(new Set())
   const [pedidosConFaltaRepartidor, setPedidosConFaltaRepartidor] = useState<Set<string>>(new Set())
   const [pedidosConFaltaTiempo, setPedidosConFaltaTiempo] = useState<Set<string>>(new Set())
+  const [pedidosConFaltaAceptar, setPedidosConFaltaAceptar] = useState<Set<string>>(new Set())
+
+  const bloquearSiPendiente = (pedido: Pedido): boolean => {
+    if (pedido.estado !== "Pendiente") return false;
+    setPedidosConFaltaAceptar(prev => {
+      const next = new Set(prev);
+      next.delete(pedido.documentId);
+      return next;
+    });
+    if (typeof window !== 'undefined') {
+      requestAnimationFrame(() => {
+        setPedidosConFaltaAceptar(prev => new Set(prev).add(pedido.documentId));
+        setTimeout(() => {
+          setPedidosConFaltaAceptar(prev => {
+            const next = new Set(prev);
+            next.delete(pedido.documentId);
+            return next;
+          });
+        }, 1450);
+      });
+    }
+    toast({
+      title: "Debes aceptar el pedido",
+      description: "Primero debes aceptar el pedido (o cancelarlo) antes de interactuar con las demás opciones.",
+      variant: "destructive"
+    });
+    return true;
+  }
   // Cronómetro de delivery: timestamp (ms) de inicio cuando pasa a "En camino"
   const [deliveryStartTimes, setDeliveryStartTimes] = useState<Record<string, number>>(() => {
     if (typeof window === 'undefined') return {}
@@ -296,10 +325,19 @@ export default function AdminPedidos() {
             data.orderNumber ||
             data.numeroPedido ||
             docSnap.id.slice(-4).toUpperCase();
+          const pagosCombinados =
+            Array.isArray(data.pagosCombinados) && data.pagosCombinados.length > 0
+              ? data.pagosCombinados
+              : null;
+          const montoEfectivo = pagosCombinados
+            ? pagosCombinados
+                .filter((p: any) => String(p?.metodo || "").toLowerCase().includes("efectivo"))
+                .reduce((acc: number, p: any) => acc + (Number(p?.monto) || 0), 0)
+            : Number(data.total || 0);
           return {
             documentId: docSnap.id,
             orderNumber: String(rawNum).replace("#", "").trim(),
-            total: Number(data.total || 0),
+            total: montoEfectivo,
             repartidor: data.repartidorAsignado || data.deliveryDriverName || undefined,
             cliente: data.cliente?.nombre || undefined,
             pendingAt: data.deliveryCashPendingAt || undefined,
@@ -344,6 +382,9 @@ export default function AdminPedidos() {
   // Estado para el menú desplegable de repartidores y métodos de pago anclados directamente al botón
   const [menuRepartidorAbiertoId, setMenuRepartidorAbiertoId] = useState<string | null>(null)
   const [menuPagoAbiertoId, setMenuPagoAbiertoId] = useState<string | null>(null)
+  const [modoPagoCombinado, setModoPagoCombinado] = useState(false)
+  const [pagosCombinadosDraft, setPagosCombinadosDraft] = useState<Partial<Record<"Efectivo" | "Tarjeta" | "Transferencia", string>>>({})
+  const [guardandoPagoCombinado, setGuardandoPagoCombinado] = useState(false)
 
   // Cerrar menú al hacer clic fuera del desplegable
   useEffect(() => {
@@ -716,11 +757,12 @@ export default function AdminPedidos() {
     }
   }
 
-  // Función para seleccionar método de pago en pedidos 'Por Pagar'
+  // Función para seleccionar método de pago único en pedidos 'Por Pagar'
   const handleSeleccionarMetodoPago = async (pedidoId: string, nuevoMetodo: string) => {
     try {
       await updateDoc(doc(db, 'orders', pedidoId), {
         metodoPago: nuevoMetodo,
+        pagosCombinados: deleteField(),
         paymentStatus: 'paid',
         eraPorPagar: true
       });
@@ -742,6 +784,107 @@ export default function AdminPedidos() {
         description: error?.message || "No se pudo actualizar el método de pago.",
         variant: "destructive"
       });
+    }
+  }
+
+  // Seleccionar/deseleccionar un método dentro del modo de pago combinado
+  const handleToggleMetodoCombinado = (
+    metodoId: "Efectivo" | "Tarjeta" | "Transferencia",
+    totalPedido: number
+  ) => {
+    setPagosCombinadosDraft(prev => {
+      const next = { ...prev };
+      if (metodoId in next) {
+        delete next[metodoId];
+        return next;
+      }
+      const seleccionActual = Object.keys(next);
+      if (seleccionActual.length === 0) {
+        // Primer método: dejar listo para que el cajero escriba el monto parcial
+        next[metodoId] = "";
+      } else {
+        // Siguiente método: autocompletar con el resto pendiente del pedido
+        const sumaActual = Object.values(next).reduce(
+          (acc, val) => acc + (parseInt(val || "0", 10) || 0),
+          0
+        );
+        const resto = Math.max(0, Math.round(totalPedido) - sumaActual);
+        next[metodoId] = resto > 0 ? String(resto) : "";
+      }
+      return next;
+    });
+  }
+
+  // Confirmar y guardar pago combinado en Firestore
+  const handleConfirmarPagoCombinado = async (pedido: Pedido) => {
+    const totalEsperado = Math.round(Number(pedido.total) || 0);
+    const ordenMetodos: Array<"Efectivo" | "Tarjeta" | "Transferencia"> = [
+      "Efectivo",
+      "Tarjeta",
+      "Transferencia",
+    ];
+    const pagosValidos = ordenMetodos
+      .filter(m => m in pagosCombinadosDraft)
+      .map(m => ({
+        metodo: m,
+        monto: parseInt(pagosCombinadosDraft[m] || "0", 10) || 0,
+      }))
+      .filter(p => p.monto > 0);
+
+    if (pagosValidos.length < 2) {
+      toast({
+        title: "Selecciona al menos 2 métodos",
+        description: "Para un pago combinado debes ingresar montos mayores a $0 en al menos dos métodos.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const sumaTotal = pagosValidos.reduce((acc, p) => acc + p.monto, 0);
+    if (sumaTotal !== totalEsperado) {
+      toast({
+        title: "Los montos no cuadran",
+        description: `La suma ($${sumaTotal.toLocaleString("es-CL")}) debe ser igual al total del pedido ($${totalEsperado.toLocaleString("es-CL")}).`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setGuardandoPagoCombinado(true);
+    try {
+      const metodoPagoLabel = pagosValidos.map(p => p.metodo).join(" + ");
+      await updateDoc(doc(db, 'orders', pedido.documentId), {
+        metodoPago: metodoPagoLabel,
+        pagosCombinados: pagosValidos,
+        paymentStatus: 'paid',
+        eraPorPagar: true,
+      });
+
+      setPedidosConFaltaPago(prev => {
+        const next = new Set(prev);
+        next.delete(pedido.documentId);
+        return next;
+      });
+      setMenuPagoAbiertoId(null);
+      setModoPagoCombinado(false);
+      setPagosCombinadosDraft({});
+
+      const detalle = pagosValidos
+        .map(p => `${p.metodo}: $${p.monto.toLocaleString("es-CL")}`)
+        .join(" + ");
+      toast({
+        title: "Pago combinado confirmado",
+        description: detalle,
+      });
+    } catch (error: any) {
+      console.error("Error al guardar pago combinado:", error);
+      toast({
+        title: "Error al registrar pago combinado",
+        description: error?.message || "No se pudo guardar el pago combinado.",
+        variant: "destructive",
+      });
+    } finally {
+      setGuardandoPagoCombinado(false);
     }
   }
 
@@ -1732,18 +1875,36 @@ export default function AdminPedidos() {
                                         : "border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 font-medium hover:border-gray-400 dark:hover:border-gray-600"
                                   }`}
                                   onClick={() => {
+                                    if (bloquearSiPendiente(pedido)) return;
                                     if (menuPagoAbiertoId === pedido.documentId) {
                                       setMenuPagoAbiertoId(null);
+                                      setModoPagoCombinado(false);
+                                      setPagosCombinadosDraft({});
                                     } else {
                                       setPedidosConFaltaPago(prev => {
                                         const next = new Set(prev);
                                         next.delete(pedido.documentId);
                                         return next;
                                       });
+                                      if (pedido.pagosCombinados && pedido.pagosCombinados.length >= 2) {
+                                        const draft: Partial<Record<"Efectivo" | "Tarjeta" | "Transferencia", string>> = {};
+                                        pedido.pagosCombinados.forEach(p => {
+                                          draft[p.metodo] = String(p.monto);
+                                        });
+                                        setPagosCombinadosDraft(draft);
+                                        setModoPagoCombinado(true);
+                                      } else {
+                                        setPagosCombinadosDraft({});
+                                        setModoPagoCombinado(false);
+                                      }
                                       setMenuPagoAbiertoId(pedido.documentId);
                                     }
                                   }}
-                                  title="Seleccionar método de cobro"
+                                  title={
+                                    pedido.pagosCombinados && pedido.pagosCombinados.length >= 2
+                                      ? pedido.pagosCombinados.map(p => `${p.metodo}: $${p.monto.toLocaleString("es-CL")}`).join(" + ")
+                                      : "Seleccionar método de cobro"
+                                  }
                                 >
                                   <span className="truncate">
                                     {pedido.metodoPago === "Por Pagar" ? "Cobrar con..." : pedido.metodoPago}
@@ -1754,58 +1915,193 @@ export default function AdminPedidos() {
                                 </button>
 
                                 {/* Menú flotante con animación popoverPaymentIn forzada con !important */}
-                                {menuPagoAbiertoId === pedido.documentId && (
-                                  <div
-                                    className="animate-payment-dropdown absolute left-0 top-full mt-1.5 w-44 z-50 bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 p-1.5"
-                                    style={{
-                                      boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.25), 0 8px 10px -6px rgba(0, 0, 0, 0.2)",
-                                      transformOrigin: "top left",
-                                    }}
-                                  >
-                                    <div className="px-2 py-1 text-[11px] font-bold text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700/60 mb-1 flex items-center justify-between">
-                                      <span>Cobrar con:</span>
-                                      <DollarSign className="w-3.5 h-3.5 text-pink-600 dark:text-pink-400" />
-                                    </div>
-                                    <div className="space-y-0.5">
-                                      {[
-                                        { id: "Efectivo", label: "Efectivo", icon: "💵" },
-                                        { id: "Tarjeta", label: "Tarjeta", icon: "💳" },
-                                        { id: "Transferencia", label: "Transferencia", icon: "🏦" },
-                                      ].map((metodo) => {
-                                        const isSelected = pedido.metodoPago === metodo.id;
-                                        return (
-                                          <button
-                                            key={metodo.id}
-                                            type="button"
-                                            className={`w-full text-left flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs animate-delivery-item transition-colors duration-150 ${
-                                              isSelected
-                                                ? "bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-100 font-semibold"
-                                                : "hover:bg-gray-100 dark:hover:bg-gray-700/60 text-gray-700 dark:text-gray-300"
-                                            }`}
-                                            onClick={async () => {
-                                              setMenuPagoAbiertoId(null);
-                                              await handleSeleccionarMetodoPago(pedido.documentId, metodo.id);
-                                            }}
-                                          >
-                                            <div className="flex items-center gap-2">
-                                              <span className="text-sm">{metodo.icon}</span>
-                                              <span className="font-medium">{metodo.label}</span>
-                                            </div>
-                                            {isSelected && (
-                                              <span className="text-sm text-gray-700 dark:text-gray-300 font-bold">
-                                                ✓
-                                              </span>
-                                            )}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                    {/* Pequeño triángulo indicador anclado al botón */}
+                                {menuPagoAbiertoId === pedido.documentId && (() => {
+                                  const totalPedido = Math.round(Number(pedido.total) || 0);
+                                  const metodosCobro: Array<{ id: "Efectivo" | "Tarjeta" | "Transferencia"; label: string; icon: string }> = [
+                                    { id: "Efectivo", label: "Efectivo", icon: "💵" },
+                                    { id: "Tarjeta", label: "Tarjeta", icon: "💳" },
+                                    { id: "Transferencia", label: "Transferencia", icon: "🏦" },
+                                  ];
+                                  const sumaDraft = Object.values(pagosCombinadosDraft).reduce(
+                                    (acc, val) => acc + (parseInt(val || "0", 10) || 0),
+                                    0
+                                  );
+                                  const metodosConMonto = Object.values(pagosCombinadosDraft).filter(
+                                    val => (parseInt(val || "0", 10) || 0) > 0
+                                  ).length;
+                                  const diferencia = totalPedido - sumaDraft;
+                                  const puedeConfirmarCombinado =
+                                    metodosConMonto >= 2 && diferencia === 0 && !guardandoPagoCombinado;
+
+                                  return (
                                     <div
-                                      className="absolute -top-1.5 left-4 w-3 h-3 bg-white dark:bg-gray-800 border-l border-t border-gray-200 dark:border-gray-700 transform rotate-45 pointer-events-none"
-                                    />
-                                  </div>
-                                )}
+                                      className={`animate-payment-dropdown absolute left-0 top-full mt-1.5 z-50 bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 p-1.5 transition-[width] duration-200 ${
+                                        modoPagoCombinado ? "w-72" : "w-48"
+                                      }`}
+                                      style={{
+                                        boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.25), 0 8px 10px -6px rgba(0, 0, 0, 0.2)",
+                                        transformOrigin: "top left",
+                                      }}
+                                    >
+                                      <div className="px-2 py-1 text-[11px] font-bold text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700/60 mb-1 flex items-center justify-between gap-2">
+                                        <span className="flex items-center gap-1">
+                                          <DollarSign className="w-3.5 h-3.5 text-pink-600 dark:text-pink-400" />
+                                          <span>Cobrar con:</span>
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setModoPagoCombinado(prev => {
+                                              const next = !prev;
+                                              if (!next) setPagosCombinadosDraft({});
+                                              return next;
+                                            });
+                                          }}
+                                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold transition-colors border ${
+                                            modoPagoCombinado
+                                              ? "bg-pink-600 text-white border-pink-600 hover:bg-pink-700"
+                                              : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:bg-pink-50 hover:text-pink-700 hover:border-pink-300 dark:hover:bg-pink-950/40 dark:hover:text-pink-300"
+                                          }`}
+                                          title={modoPagoCombinado ? "Volver a pago único" : "Combinar dos o más métodos de pago"}
+                                        >
+                                          {modoPagoCombinado ? "✓ Combinado" : "+ Combinar"}
+                                        </button>
+                                      </div>
+
+                                      <div className="space-y-1">
+                                        {metodosCobro.map((metodo) => {
+                                          if (!modoPagoCombinado) {
+                                            const isSelected = pedido.metodoPago === metodo.id;
+                                            return (
+                                              <button
+                                                key={metodo.id}
+                                                type="button"
+                                                className={`w-full text-left flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs animate-delivery-item transition-colors duration-150 ${
+                                                  isSelected
+                                                    ? "bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-100 font-semibold"
+                                                    : "hover:bg-gray-100 dark:hover:bg-gray-700/60 text-gray-700 dark:text-gray-300"
+                                                }`}
+                                                onClick={async () => {
+                                                  setMenuPagoAbiertoId(null);
+                                                  await handleSeleccionarMetodoPago(pedido.documentId, metodo.id);
+                                                }}
+                                              >
+                                                <div className="flex items-center gap-2">
+                                                  <span className="text-sm">{metodo.icon}</span>
+                                                  <span className="font-medium">{metodo.label}</span>
+                                                </div>
+                                                {isSelected && (
+                                                  <span className="text-sm text-gray-700 dark:text-gray-300 font-bold">
+                                                    ✓
+                                                  </span>
+                                                )}
+                                              </button>
+                                            );
+                                          }
+
+                                          const isChecked = metodo.id in pagosCombinadosDraft;
+                                          const valorMonto = pagosCombinadosDraft[metodo.id] ?? "";
+                                          return (
+                                            <div
+                                              key={metodo.id}
+                                              className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
+                                                isChecked
+                                                  ? "bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800/60"
+                                                  : "hover:bg-gray-100 dark:hover:bg-gray-700/60 border border-transparent"
+                                              }`}
+                                            >
+                                              <button
+                                                type="button"
+                                                onClick={() => handleToggleMetodoCombinado(metodo.id, totalPedido)}
+                                                className="flex items-center gap-1.5 text-left flex-1 min-w-0"
+                                              >
+                                                <span
+                                                  className={`w-3.5 h-3.5 rounded flex items-center justify-center text-[10px] shrink-0 border ${
+                                                    isChecked
+                                                      ? "bg-pink-600 border-pink-600 text-white"
+                                                      : "border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800"
+                                                  }`}
+                                                >
+                                                  {isChecked ? "✓" : ""}
+                                                </span>
+                                                <span className="text-sm leading-none">{metodo.icon}</span>
+                                                <span className="font-medium text-gray-800 dark:text-gray-200 truncate">
+                                                  {metodo.label}
+                                                </span>
+                                              </button>
+
+                                              {isChecked && (
+                                                <div className="relative w-24 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-gray-400 pointer-events-none">
+                                                    $
+                                                  </span>
+                                                  <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    autoFocus={Object.keys(pagosCombinadosDraft).length === 1}
+                                                    value={valorMonto}
+                                                    placeholder={String(totalPedido)}
+                                                    onChange={(e) => {
+                                                      const soloDigitos = e.target.value.replace(/\D/g, "");
+                                                      setPagosCombinadosDraft(prev => ({
+                                                        ...prev,
+                                                        [metodo.id]: soloDigitos,
+                                                      }));
+                                                    }}
+                                                    className="w-full h-7 pl-5 pr-2 text-right text-xs font-semibold rounded-md border border-pink-300 dark:border-pink-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-pink-400"
+                                                  />
+                                                </div>
+                                              )}
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+
+                                      {modoPagoCombinado && (
+                                        <div className="mt-2 pt-2 border-t border-gray-100 dark:border-gray-700/60 space-y-1.5 px-1">
+                                          <div className="flex items-center justify-between text-[11px]">
+                                            <span className="text-gray-500 dark:text-gray-400">
+                                              Total: <strong className="text-gray-800 dark:text-gray-200">${totalPedido.toLocaleString("es-CL")}</strong>
+                                            </span>
+                                            {diferencia === 0 && metodosConMonto >= 2 ? (
+                                              <span className="text-green-600 dark:text-green-400 font-semibold">
+                                                ✓ Cuadrado
+                                              </span>
+                                            ) : diferencia > 0 ? (
+                                              <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                                                Falta: ${diferencia.toLocaleString("es-CL")}
+                                              </span>
+                                            ) : diferencia < 0 ? (
+                                              <span className="text-red-600 dark:text-red-400 font-semibold">
+                                                Sobra: ${Math.abs(diferencia).toLocaleString("es-CL")}
+                                              </span>
+                                            ) : (
+                                              <span className="text-gray-400">Elige 2+ métodos</span>
+                                            )}
+                                          </div>
+                                          <button
+                                            type="button"
+                                            disabled={!puedeConfirmarCombinado}
+                                            onClick={() => handleConfirmarPagoCombinado(pedido)}
+                                            className={`w-full py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                              puedeConfirmarCombinado
+                                                ? "bg-pink-600 hover:bg-pink-700 text-white cursor-pointer"
+                                                : "bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500 cursor-not-allowed"
+                                            }`}
+                                          >
+                                            {guardandoPagoCombinado ? "Guardando..." : "Confirmar cobro"}
+                                          </button>
+                                        </div>
+                                      )}
+
+                                      {/* Pequeño triángulo indicador anclado al botón */}
+                                      <div
+                                        className="absolute -top-1.5 left-4 w-3 h-3 bg-white dark:bg-gray-800 border-l border-t border-gray-200 dark:border-gray-700 transform rotate-45 pointer-events-none"
+                                      />
+                                    </div>
+                                  );
+                                })()}
                               </div>
 
                               {/* Alerta estática si falta seleccionar método */}
@@ -1908,7 +2204,11 @@ export default function AdminPedidos() {
                       <Button 
                         disabled={botonesEnProceso.has(pedido.documentId)}
                         onClick={async () => await actualizarEstado(pedido.documentId, "En preparación")}
-                        className="bg-green-600 hover:bg-green-700 text-white font-semibold"
+                        className={`text-white font-semibold transition-all duration-200 ${
+                          pedidosConFaltaAceptar.has(pedido.documentId)
+                            ? "animate-missing-driver"
+                            : "bg-green-600 hover:bg-green-700"
+                        }`}
                         size="sm"
                       >
                         {botonesEnProceso.has(pedido.documentId) ? "Aceptando..." : "Aceptar"}
@@ -1977,16 +2277,20 @@ export default function AdminPedidos() {
                         const isDuo = i.pizzaType === 'duo' || Boolean(i.half1 || i.half2) || (i.nombre && i.nombre.toLowerCase().includes('duo'))
                         const h1Name = i.half1?.variety || i.pizza1 || 'Personalizada'
                         const h2Name = i.half2?.variety || i.pizza2 || 'Personalizada'
-                        const h1Extras = [...(i.half1?.simpleIngredients || []), ...(i.half1?.premiumIngredients || []).map((x: string) => `${x} (P)`)]
-                        const h2Extras = [...(i.half2?.simpleIngredients || []), ...(i.half2?.premiumIngredients || []).map((x: string) => `${x} (P)`)]
+                        const h1SimpleRaw = i.half1?.simpleIngredients || []
+                        const h1PremiumRaw = i.half1?.premiumIngredients || []
+                        const h2SimpleRaw = i.half2?.simpleIngredients || []
+                        const h2PremiumRaw = i.half2?.premiumIngredients || []
+                        const h1Extras = [...h1SimpleRaw, ...h1PremiumRaw]
+                        const h2Extras = [...h2SimpleRaw, ...h2PremiumRaw]
                         
                         const todaSimple = (Array.isArray(i.extraSimple) && i.extraSimple.length > 0)
                           ? i.extraSimple
-                          : (Array.isArray(i.ingredients) ? i.ingredients.filter((x: string) => !h1Extras.includes(x) && !h2Extras.includes(x)) : [])
+                          : (Array.isArray(i.ingredients) ? i.ingredients.filter((x: string) => !h1SimpleRaw.includes(x) && !h2SimpleRaw.includes(x)) : [])
                         const todaPremium = (Array.isArray(i.extraPremium) && i.extraPremium.length > 0)
                           ? i.extraPremium
-                          : (Array.isArray(i.premiumIngredients) ? i.premiumIngredients.filter((x: string) => !h1Extras.includes(x) && !h2Extras.includes(x)) : [])
-                        const todaEx = [...todaSimple, ...todaPremium.map((x: string) => `${x} (P)`)]
+                          : (Array.isArray(i.premiumIngredients) ? i.premiumIngredients.filter((x: string) => !h1PremiumRaw.includes(x) && !h2PremiumRaw.includes(x)) : [])
+                        const todaEx = [...todaSimple, ...todaPremium]
 
                         return (
                           <div key={idx} className="border-b border-gray-100 dark:border-gray-800/60 pb-1 last:border-0">
@@ -2057,7 +2361,10 @@ export default function AdminPedidos() {
                                 size="sm"
                                 variant="ghost"
                                 disabled={currentMinutes <= 10}
-                                onClick={() => handleCambioTiempo(pedido.documentId, -5)}
+                                onClick={() => {
+                                  if (bloquearSiPendiente(pedido)) return;
+                                  handleCambioTiempo(pedido.documentId, -5);
+                                }}
                                 className="h-8 w-8 p-0 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-30 disabled:pointer-events-none rounded-md transition-colors"
                                 title={currentMinutes <= 10 ? "Mínimo alcanzado (10 min)" : "Restar 5 minutos"}
                               >
@@ -2069,7 +2376,10 @@ export default function AdminPedidos() {
                                 type="button"
                                 size="sm"
                                 variant="ghost"
-                                onClick={() => handleIniciarTiempoDirecto(pedido.documentId)}
+                                onClick={() => {
+                                  if (bloquearSiPendiente(pedido)) return;
+                                  handleIniciarTiempoDirecto(pedido.documentId);
+                                }}
                                 className={`h-8 px-3 mx-0.5 text-xs font-bold rounded-md transition-colors shadow-xs flex items-center gap-1.5 ${
                                   pedidosConFaltaTiempo.has(pedido.documentId)
                                     ? "animate-missing-driver text-white"
@@ -2093,7 +2403,10 @@ export default function AdminPedidos() {
                                 size="sm"
                                 variant="ghost"
                                 disabled={currentMinutes >= 90}
-                                onClick={() => handleCambioTiempo(pedido.documentId, 5)}
+                                onClick={() => {
+                                  if (bloquearSiPendiente(pedido)) return;
+                                  handleCambioTiempo(pedido.documentId, 5);
+                                }}
                                 className="h-8 w-8 p-0 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-30 disabled:pointer-events-none rounded-md transition-colors"
                                 title={currentMinutes >= 90 ? "Máximo alcanzado (90 min)" : "Sumar 5 minutos"}
                               >
@@ -2295,6 +2608,7 @@ export default function AdminPedidos() {
                           disabled={botonesEnProceso.has(pedido.documentId)}
                           className="flex-1 bg-gray-700 hover:bg-gray-600 dark:bg-zinc-700 dark:hover:bg-zinc-600 text-white border border-gray-600 dark:border-zinc-600 transition-colors" 
                           onClick={async () => {
+                            if (bloquearSiPendiente(pedido)) return;
                             const nuevoEstado = getNextStatus(pedido.estado, pedido.tipoEntrega);
                             if (nuevoEstado) {
                               await actualizarEstado(pedido.documentId, nuevoEstado);
@@ -2314,6 +2628,7 @@ export default function AdminPedidos() {
                           variant="outline" 
                           className="bg-gray-700 hover:bg-gray-600 dark:bg-zinc-700 dark:hover:bg-zinc-600 text-white border border-gray-600 dark:border-zinc-600 font-bold px-2 transition-colors"
                           onClick={() => {
+                            if (bloquearSiPendiente(pedido)) return;
                             if (pedido.metodoPago === "Por Pagar") {
                               setPedidosConFaltaPago(prev => new Set(prev).add(pedido.documentId));
                               toast({
@@ -2332,7 +2647,10 @@ export default function AdminPedidos() {
 
                       {/* Botón de impresión simplificado */}
                       <Button size="sm" variant="outline" className="bg-green-600 text-white hover:bg-green-700" 
-                        onClick={()=>imprimirComanda(pedido)}>
+                        onClick={() => {
+                          if (bloquearSiPendiente(pedido)) return;
+                          imprimirComanda(pedido);
+                        }}>
                         <Printer className="w-4 h-4" />
                       </Button>
                       
@@ -2357,6 +2675,7 @@ export default function AdminPedidos() {
                                 : "Seleccionar repartidor para delivery"
                             }
                             onClick={() => {
+                              if (bloquearSiPendiente(pedido)) return;
                               if (menuRepartidorAbiertoId === pedido.documentId) {
                                 setMenuRepartidorAbiertoId(null)
                               } else {
@@ -2446,7 +2765,10 @@ export default function AdminPedidos() {
                           size="sm"
                           variant="outline"
                           className="bg-blue-600 text-white hover:bg-blue-700"
-                          onClick={() => reembolsarPedidoWebpay(pedido.documentId)}
+                          onClick={() => {
+                            if (bloquearSiPendiente(pedido)) return;
+                            reembolsarPedidoWebpay(pedido.documentId);
+                          }}
                         >
                           💳 Reembolsar
                         </Button>

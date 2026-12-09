@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig"
+import { isPizzaAvailableInDuo } from "@/lib/pizza-duo-utils"
 import { db } from "@/lib/firebase"
 import { doc, updateDoc, getDoc } from "firebase/firestore"
 import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "firebase/storage"
@@ -31,6 +33,7 @@ export default function RecipeEditor({ open, onOpenChange, initialPizzaId }: { o
   const [isUploading, setIsUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [pizzaImage, setPizzaImage] = useState<string | null>(null)
+  const [disponibleEnDuo, setDisponibleEnDuo] = useState<boolean>(true)
 
   useEffect(() => {
     if (!open) {
@@ -39,6 +42,7 @@ export default function RecipeEditor({ open, onOpenChange, initialPizzaId }: { o
       setPizzaName("")
       setRecetaType("familiar")
       setPizzaImage(null)
+      setDisponibleEnDuo(true)
     } else {
       // si se abre y viene initialPizzaId desde el padre, cargarla
       if (initialPizzaId) setSelectedPizzaId(initialPizzaId)
@@ -48,9 +52,10 @@ export default function RecipeEditor({ open, onOpenChange, initialPizzaId }: { o
   useEffect(() => {
     // cargar receta existente si hay pizza seleccionada
     if (selectedPizzaId) {
-      const pizza = itemsMenu.find((p: any) => p.id === selectedPizzaId)
+      const pizza: any = itemsMenu.find((p: any) => p.id === selectedPizzaId)
       setPizzaName(pizza?.nombre || "")
       setPizzaImage(pizza?.imagen || null)
+      setDisponibleEnDuo(isPizzaAvailableInDuo(pizza || {}))
       
       if (recetaType === "familiar" && pizza && pizza.receta && Array.isArray(pizza.receta)) {
         setLineas(pizza.receta.map((r: any) => ({ ingredienteId: r.ingredienteId, nombre: r.nombre, cantidad: r.cantidad || 0, unidad: r.unidad || "" })))
@@ -133,8 +138,8 @@ export default function RecipeEditor({ open, onOpenChange, initialPizzaId }: { o
       // Determinar qué campo actualizar según el tipo de receta seleccionado
       const updateField = recetaType === "mediana" ? "recetaMediana" : "receta";
       
-      console.log(`Guardando receta ${recetaType}...`, { selectedPizzaId, [updateField]: recetaData, timestamp: Date.now() });
-      await updateDoc(pizzaRef, { [updateField]: recetaData })
+      console.log(`Guardando receta ${recetaType}...`, { selectedPizzaId, [updateField]: recetaData, disponibleEnDuo, timestamp: Date.now() });
+      await updateDoc(pizzaRef, { [updateField]: recetaData, disponibleEnDuo })
       
       // Leer el documento actualizado para verificar
       const docSnap = await getDoc(pizzaRef);
@@ -227,6 +232,24 @@ export default function RecipeEditor({ open, onOpenChange, initialPizzaId }: { o
                 </Alert>
               )}
             </div>
+
+            {selectedPizzaId && (
+              <div className="border rounded-lg p-3.5 flex items-center justify-between gap-4 bg-pink-50/40 dark:bg-pink-950/20">
+                <div className="space-y-0.5">
+                  <Label htmlFor="editor-disponible-duo" className="text-sm font-semibold cursor-pointer">
+                    Disponible en modalidad Pizzas Dúo
+                  </Label>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Si está desactivado, esta variedad no se mostrará como opción en Pizzas Dúo.
+                  </p>
+                </div>
+                <Switch
+                  id="editor-disponible-duo"
+                  checked={disponibleEnDuo}
+                  onCheckedChange={setDisponibleEnDuo}
+                />
+              </div>
+            )}
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">

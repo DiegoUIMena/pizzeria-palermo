@@ -72,17 +72,17 @@ export function Step5IngredientsSelector({
 
       {/* Mensaje especial para 4 Estaciones */}
       {es4Estaciones && (
-        <div className="mt-6 p-6 bg-gradient-to-r from-orange-50 to-red-50 rounded-xl border-2 border-orange-200">
+        <div className="mt-6 p-6 bg-gradient-to-r from-pink-50 to-red-50 rounded-xl border-2 border-pink-200">
           <div className="text-center">
             <span className="text-4xl mb-3 block">🍕✨</span>
-            <h3 className="text-xl font-bold text-orange-800 mb-2">
+            <h3 className="text-xl font-bold text-pink-800 mb-2">
               Pizza 4 Estaciones
             </h3>
-            <p className="text-orange-700 mb-4">
+            <p className="text-pink-700 mb-4">
               La pizza <strong>4 Estaciones</strong> no permite personalización de ingredientes.<br />
               Esta pizza especial tiene una receta única que no puede ser modificada.
             </p>
-            <p className="text-sm text-orange-600">
+            <p className="text-sm text-pink-600">
               💡 Continúa al paso 6 para finalizar tu pedido
             </p>
           </div>
@@ -184,7 +184,7 @@ export function Step5IngredientsSelector({
         </button>
         <button
           onClick={onNext}
-          className="w-full sm:w-auto flex items-center justify-center gap-2 px-8 py-3 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transition-all transform hover:scale-105"
+          className="w-full sm:w-auto flex items-center justify-center gap-2 px-8 py-3 bg-gradient-to-r from-pink-500 to-red-500 hover:from-pink-600 hover:to-red-600 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transition-all transform hover:scale-105"
         >
           Continuar →
         </button>

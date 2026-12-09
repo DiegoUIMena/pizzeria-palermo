@@ -54,6 +54,11 @@ export interface OrderItem {
   canjePoints?: number
 }
 
+export interface PagoCombinadoItem {
+  metodo: "Efectivo" | "Tarjeta" | "Transferencia"
+  monto: number
+}
+
 export interface Order {
   id?: string
   orderNumber: number
@@ -85,6 +90,7 @@ export interface Order {
   
   // Pago
   metodoPago: "Efectivo" | "Webpay Plus" | "Transferencia" | "Por Pagar" | "Tarjeta" | string
+  pagosCombinados?: PagoCombinadoItem[]
   eraPorPagar?: boolean
   source?: string
   orderChannel?: string

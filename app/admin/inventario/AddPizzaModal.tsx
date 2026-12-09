@@ -7,12 +7,21 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig"
 import { db } from "@/lib/firebase"
 import { collection, addDoc } from "firebase/firestore"
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage"
 import { toast } from "@/hooks/use-toast"
-import { Upload, X } from "lucide-react"
+import { Upload, X, Plus, Trash2 } from "lucide-react"
+
+type RecetaLinea = {
+  ingredienteId: string
+  nombre: string
+  cantidad: number
+  unidad: string
+}
 
 type AddPizzaModalProps = {
   open: boolean
@@ -21,6 +30,7 @@ type AddPizzaModalProps = {
 }
 
 export default function AddPizzaModal({ open, onOpenChange, onSuccess }: AddPizzaModalProps) {
+  const { ingredients } = useFirestorePizzaConfig()
   const [saving, setSaving] = useState(false)
   const [selectedImage, setSelectedImage] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
@@ -32,7 +42,11 @@ export default function AddPizzaModal({ open, onOpenChange, onSuccess }: AddPizz
     precioFamiliar: 0,
     tieneMediana: false,
     precioMediana: 0,
+    disponibleEnDuo: true,
   })
+  const [recetaTab, setRecetaTab] = useState<"familiar" | "mediana">("familiar")
+  const [recetaFamiliar, setRecetaFamiliar] = useState<RecetaLinea[]>([])
+  const [recetaMediana, setRecetaMediana] = useState<RecetaLinea[]>([])
 
   const categorias = [
     "Pizzas Vegetarianas",
@@ -43,6 +57,11 @@ export default function AddPizzaModal({ open, onOpenChange, onSuccess }: AddPizz
     "Bebidas"
   ]
 
+  const esCategoriaPizza =
+    formData.categoria === "Pizzas Vegetarianas" ||
+    formData.categoria === "Pizzas con Carne" ||
+    formData.categoria === "Pizzas del Mar"
+
   const resetForm = () => {
     setFormData({
       nombre: "",
@@ -52,9 +71,38 @@ export default function AddPizzaModal({ open, onOpenChange, onSuccess }: AddPizz
       precioFamiliar: 0,
       tieneMediana: false,
       precioMediana: 0,
+      disponibleEnDuo: true,
     })
+    setRecetaTab("familiar")
+    setRecetaFamiliar([])
+    setRecetaMediana([])
     setSelectedImage(null)
     setImagePreview(null)
+  }
+
+  const addLineaReceta = (tipo: "familiar" | "mediana") => {
+    const firstIng: any = ingredients[0]
+    const nuevaLinea: RecetaLinea = {
+      ingredienteId: firstIng?.id || "",
+      nombre: firstIng?.nombre || "",
+      cantidad: 0,
+      unidad: firstIng?.unidad || "",
+    }
+    if (tipo === "familiar") {
+      setRecetaFamiliar(prev => [...prev, nuevaLinea])
+    } else {
+      setRecetaMediana(prev => [...prev, nuevaLinea])
+    }
+  }
+
+  const updateLineaReceta = (tipo: "familiar" | "mediana", idx: number, patch: Partial<RecetaLinea>) => {
+    const setter = tipo === "familiar" ? setRecetaFamiliar : setRecetaMediana
+    setter(prev => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)))
+  }
+
+  const removeLineaReceta = (tipo: "familiar" | "mediana", idx: number) => {
+    const setter = tipo === "familiar" ? setRecetaFamiliar : setRecetaMediana
+    setter(prev => prev.filter((_, i) => i !== idx))
   }
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -117,6 +165,29 @@ export default function AddPizzaModal({ open, onOpenChange, onSuccess }: AddPizz
       return
     }
 
+    const normalizarReceta = (lineas: RecetaLinea[]) =>
+      lineas
+        .filter(l => l.ingredienteId && Number(l.cantidad) > 0)
+        .map(l => ({
+          ingredienteId: l.ingredienteId,
+          nombre: l.nombre,
+          cantidad: Number(l.cantidad),
+          unidad: l.unidad || "",
+        }))
+
+    const recetaFamiliarValida = formData.tieneFamiliar ? normalizarReceta(recetaFamiliar) : []
+    const recetaMedianaValida = formData.tieneMediana ? normalizarReceta(recetaMediana) : []
+
+    if (esCategoriaPizza && recetaFamiliarValida.length === 0 && recetaMedianaValida.length === 0) {
+      toast({
+        title: "Receta requerida",
+        description:
+          "Debes definir al menos una receta (Familiar o Mediana) con al menos un ingrediente y cantidad mayor a 0 para descontar el stock correctamente.",
+        variant: "destructive",
+      })
+      return
+    }
+
     setSaving(true)
 
     try {
@@ -150,8 +221,11 @@ export default function AddPizzaModal({ open, onOpenChange, onSuccess }: AddPizz
         categoria: formData.categoria,
         descripcion: formData.descripcion.trim(),
         imagen: imageUrl, // Agregar URL de la imagen
-        receta: [], // Inicialmente vacía, se editará después
-        recetaMediana: [], // Inicialmente vacía, se editará después
+        receta: recetaFamiliarValida,
+        recetaMediana: recetaMedianaValida,
+        disponibleFamiliar: formData.tieneFamiliar,
+        disponibleMediana: formData.tieneMediana,
+        disponibleEnDuo: esCategoriaPizza ? formData.disponibleEnDuo : false,
         activo: true, // Por defecto visible en el menú del cliente
         createdAt: new Date().toISOString(),
       }
@@ -388,6 +462,168 @@ export default function AddPizzaModal({ open, onOpenChange, onSuccess }: AddPizz
               )}
             </div>
           </div>
+
+          {/* Modalidad Pizzas Dúo */}
+          {esCategoriaPizza && (
+            <div className="border rounded-lg p-4 flex items-center justify-between gap-4 bg-pink-50/40 dark:bg-pink-950/20">
+              <div className="space-y-0.5">
+                <Label htmlFor="disponibleEnDuo" className="text-sm font-semibold cursor-pointer">
+                  Disponible en modalidad Pizzas Dúo
+                </Label>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Si está desactivado, esta variedad no aparecerá como opción al armar pizzas Dúo.
+                </p>
+              </div>
+              <Switch
+                id="disponibleEnDuo"
+                checked={formData.disponibleEnDuo}
+                onCheckedChange={(checked) =>
+                  setFormData({ ...formData, disponibleEnDuo: checked })
+                }
+              />
+            </div>
+          )}
+
+          {/* Receta obligatoria para variedades de pizza */}
+          {esCategoriaPizza && (
+            <div className="border rounded-lg p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-sm">Receta para descuento de stock *</h3>
+                  <p className="text-xs text-gray-500">
+                    Define al menos una receta (Familiar, Mediana o ambas) con ingredientes y cantidades mayores a 0.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {formData.tieneFamiliar && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={recetaTab === "familiar" ? "default" : "outline"}
+                      onClick={() => setRecetaTab("familiar")}
+                      className={recetaTab === "familiar" ? "bg-pink-600 hover:bg-pink-700 text-white" : ""}
+                    >
+                      Familiar ({recetaFamiliar.filter(l => l.ingredienteId && l.cantidad > 0).length})
+                    </Button>
+                  )}
+                  {formData.tieneMediana && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={recetaTab === "mediana" ? "default" : "outline"}
+                      onClick={() => setRecetaTab("mediana")}
+                      className={recetaTab === "mediana" ? "bg-pink-600 hover:bg-pink-700 text-white" : ""}
+                    >
+                      Mediana ({recetaMediana.filter(l => l.ingredienteId && l.cantidad > 0).length})
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {(() => {
+                const activeTab: "familiar" | "mediana" =
+                  recetaTab === "mediana" && formData.tieneMediana
+                    ? "mediana"
+                    : formData.tieneFamiliar
+                    ? "familiar"
+                    : "mediana"
+                const activeLineas = activeTab === "familiar" ? recetaFamiliar : recetaMediana
+
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-medium text-gray-600">
+                        Ingredientes ({activeTab === "familiar" ? "Familiar" : "Mediana"})
+                      </Label>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => addLineaReceta(activeTab)}
+                        className="h-7 text-xs gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Agregar ingrediente
+                      </Button>
+                    </div>
+
+                    {activeLineas.length === 0 ? (
+                      <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+                        Aún no hay ingredientes cargados para tamaño {activeTab === "familiar" ? "Familiar" : "Mediana"}.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {activeLineas.map((l, idx) => (
+                          <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                            <div className="col-span-5">
+                              <Select
+                                value={l.ingredienteId}
+                                onValueChange={(v) => {
+                                  const ing: any = ingredients.find((i: any) => i.id === v)
+                                  updateLineaReceta(activeTab, idx, {
+                                    ingredienteId: v,
+                                    nombre: ing?.nombre || "",
+                                    unidad: ing?.unidad || "",
+                                  })
+                                }}
+                              >
+                                <SelectTrigger className="h-8 text-xs">
+                                  <SelectValue placeholder="Ingrediente" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {ingredients.map((ing: any) => (
+                                    <SelectItem key={ing.id} value={ing.id}>
+                                      {ing.nombre}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div className="col-span-3">
+                              <Input
+                                type="number"
+                                min="0"
+                                step="any"
+                                className="h-8 text-xs"
+                                placeholder="Cant."
+                                value={String(l.cantidad)}
+                                onChange={(e) =>
+                                  updateLineaReceta(activeTab, idx, {
+                                    cantidad: Number(e.target.value) || 0,
+                                  })
+                                }
+                              />
+                            </div>
+                            <div className="col-span-3">
+                              <Input
+                                className="h-8 text-xs"
+                                placeholder="g / u"
+                                value={l.unidad}
+                                onChange={(e) =>
+                                  updateLineaReceta(activeTab, idx, { unidad: e.target.value })
+                                }
+                              />
+                            </div>
+                            <div className="col-span-1 flex justify-end">
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => removeLineaReceta(activeTab, idx)}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
+            </div>
+          )}
 
           <DialogFooter>
             <Button

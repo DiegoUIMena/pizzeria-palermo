@@ -360,6 +360,7 @@ export const useFormattedAdminOrders = (estadoFiltro?: string) => {
       estado: order.estado,
       tipoEntrega: order.tipoEntrega,
       metodoPago: order.metodoPago,
+      pagosCombinados: order.pagosCombinados,
       fechaCreacion: formatOrderCreatedAt(order),
       tiempoEstimado: order.tiempoEstimado,
       tiempoEstimadoMinutos: order.tiempoEstimadoMinutos,

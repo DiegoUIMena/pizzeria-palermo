@@ -82,8 +82,8 @@ function BaseOptionCard({
         transform hover:scale-105 hover:shadow-2xl text-left
         ${
           selected
-            ? 'border-orange-500 bg-gradient-to-br from-orange-50 to-red-50 shadow-xl ring-4 ring-orange-200'
-            : 'border-gray-200 bg-white hover:border-orange-300'
+            ? 'border-pink-500 bg-gradient-to-br from-pink-50 to-red-50 shadow-xl ring-4 ring-pink-200'
+            : 'border-gray-200 bg-white hover:border-pink-300'
         }
       `}
     >
@@ -106,7 +106,7 @@ function BaseOptionCard({
 
       {/* Indicador de selección */}
       {selected && (
-        <div className="mt-4 flex items-center gap-2 text-orange-600 font-semibold">
+        <div className="mt-4 flex items-center gap-2 text-pink-600 font-semibold">
           <span className="text-xl">✓</span>
           <span>Seleccionado</span>
         </div>

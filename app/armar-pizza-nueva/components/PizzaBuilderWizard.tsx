@@ -13,6 +13,7 @@ import { Step4SizeSelector } from './steps/Step4SizeSelector';
 import { Step5IngredientsSelector } from './steps/Step5IngredientsSelector';
 import { Step6CustomizationOptions } from './steps/Step6CustomizationOptions';
 import { DuoBuilder } from './steps/DuoBuilder';
+import { DuoInfoModal } from './DuoInfoModal';
 
 // Mapeo de nombres de pizzas a archivos de imagen
 const imageMap: Record<string, string> = {
@@ -150,7 +151,7 @@ export interface PizzaConfig {
 export function PizzaBuilderWizard() {
   const { addItem } = useCart();
   const router = useRouter();
-  const { getPreciosSegunTamano, getIngredientPrice, pizzasParaNormal, salsas, bebidas, otrosExtras } = usePizzaBuilderData();
+  const { getPreciosSegunTamano, getIngredientPrice, pizzasParaNormal, pizzasParaDuo, salsas, bebidas, otrosExtras } = usePizzaBuilderData();
   
   const [currentStep, setCurrentStep] = useState(1);
   const [config, setConfig] = useState<PizzaConfig>({
@@ -173,14 +174,24 @@ export function PizzaBuilderWizard() {
   });
 
   const isNormalCustom = config.type === 'normal' && config.baseType === 'custom';
-  const totalSteps = config.type === 'duo' ? 4 : isNormalCustom ? 5 : 6;
+  const totalSteps = config.type === 'duo' ? 5 : isNormalCustom ? 5 : 6;
+
+  const scrollToTopSmooth = () => {
+    if (typeof window !== 'undefined') {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+  };
 
   const handleNext = () => {
     setCurrentStep((prev) => (prev < totalSteps ? prev + 1 : prev));
+    scrollToTopSmooth();
   };
 
   const handleBack = () => {
     setCurrentStep((prev) => (prev > 1 ? prev - 1 : prev));
+    scrollToTopSmooth();
   };
 
   const updateConfig = (updates: Partial<PizzaConfig>) => {
@@ -191,6 +202,168 @@ export function PizzaBuilderWizard() {
       customizations: updates.customizations || prev.customizations,
       extrasSeleccionados: updates.extrasSeleccionados || prev.extrasSeleccionados,
     }));
+  };
+
+  const [missingVarietyHalf, setMissingVarietyHalf] = useState<1 | 2 | null>(null);
+
+  // Función para agregar Pizza DUO al carrito (disponible en el resumen en Step 4)
+  const handleAddDuoToCart = () => {
+    if (config.half1?.baseType === 'menu' && !config.half1?.variety) {
+      setMissingVarietyHalf(1);
+      return;
+    }
+    if (config.half2?.baseType === 'menu' && !config.half2?.variety) {
+      setMissingVarietyHalf(2);
+      return;
+    }
+
+    try {
+      const tamano = (config.size || 'mediana') as 'mediana' | 'familiar';
+      const precios = getPreciosSegunTamano(tamano);
+      const normalizeName = (val: string) =>
+        String(val || '')
+          .trim()
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, ' ');
+
+      const calculateHalfPrice = (half: any) => {
+        if (!half) return 0;
+        let halfTotal = 0;
+        if (half.baseType === 'custom') {
+          halfTotal = precios.baseCustom;
+        } else if (half.variety) {
+          const targetName = normalizeName(half.variety);
+          const pizzaEncontrada = pizzasParaDuo.find((p) => normalizeName(p.nombre) === targetName);
+          if (pizzaEncontrada) {
+            halfTotal = tamano === 'mediana' ? pizzaEncontrada.precioMediana : pizzaEncontrada.precio;
+          } else {
+            halfTotal = precios.baseMenu;
+          }
+        }
+        (half.simpleIngredients || []).forEach((ing: string) => {
+          halfTotal += getIngredientPrice(ing, tamano, false);
+        });
+        (half.premiumIngredients || []).forEach((ing: string) => {
+          halfTotal += getIngredientPrice(ing, tamano, true);
+        });
+        return halfTotal;
+      };
+
+      const price = Math.max(calculateHalfPrice(config.half1), calculateHalfPrice(config.half2));
+      const mitad1Name = config.half1?.variety || 'Personalizada';
+      const mitad2Name = config.half2?.variety || 'Personalizada';
+      const name = `Pizza DUO: ${mitad1Name} / ${mitad2Name}`;
+
+      const allSimpleIngredients = [
+        ...(config.half1?.simpleIngredients || []),
+        ...(config.half2?.simpleIngredients || []),
+      ];
+      const allPremiumIngredients = [
+        ...(config.half1?.premiumIngredients || []),
+        ...(config.half2?.premiumIngredients || []),
+      ];
+
+      const duoImage = (() => {
+        if (config.half1?.baseType === 'menu' && config.half1?.variety) {
+          const pizza1 = pizzasParaDuo.find((p) => p.nombre === config.half1?.variety);
+          if (pizza1) return getPizzaImagePath(pizza1.imagen, pizza1.nombre);
+        }
+        if (config.half2?.baseType === 'menu' && config.half2?.variety) {
+          const pizza2 = pizzasParaDuo.find((p) => p.nombre === config.half2?.variety);
+          if (pizza2) return getPizzaImagePath(pizza2.imagen, pizza2.nombre);
+        }
+        return '/pizzas/palermo.jpg';
+      })();
+
+      const duoPizzaType: 'duo' = 'duo';
+      addItem({
+        id: `pizza-duo-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        name,
+        price,
+        image: duoImage,
+        quantity: 1,
+        size: tamano,
+        pizzaType: duoPizzaType,
+        pizza1: mitad1Name,
+        pizza2: mitad2Name,
+        half1: config.half1,
+        half2: config.half2,
+        ingredients: allSimpleIngredients,
+        premiumIngredients: allPremiumIngredients,
+        extraSimple: [],
+        extraPremium: [],
+        sinOregano: config.customizations.sinOregano,
+        sinQueso: config.customizations.sinQueso,
+        sinSalsaTomate: config.customizations.sinSalsaTomate,
+      });
+
+      const countById = (ids?: string[]) => {
+        const map = new Map<string, number>();
+        (ids || []).forEach((id) => map.set(id, (map.get(id) || 0) + 1));
+        return Array.from(map.entries());
+      };
+
+      // Agregar salsas seleccionadas al carrito
+      countById(config.extrasSeleccionados?.salsas).forEach(([salsaId, quantity]) => {
+        const salsa = salsas.find(s => s.id === salsaId);
+        if (salsa) {
+          addItem({
+            id: `salsa-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            name: salsa.nombre,
+            price: salsa.precio,
+            image: getExtraImagePath(salsa.nombre, salsa.imagen),
+            quantity,
+          });
+        }
+      });
+
+      // Agregar bebidas seleccionadas al carrito
+      countById(config.extrasSeleccionados?.bebidas).forEach(([bebidaId, quantity]) => {
+        let bebida = bebidas.find(b => b.id === bebidaId);
+        let displayName: string | null = null;
+        if (!bebida) {
+          const m = String(bebidaId).match(/^(.*)-(familiar|mediana)$/);
+          if (m) {
+            const baseId = m[1];
+            const variant = m[2];
+            bebida = bebidas.find(b => b.id === baseId);
+            if (bebida) {
+              displayName = variant === 'familiar' ? `${bebida.nombre} Tradicional` : `${bebida.nombre} Zero`;
+            }
+          }
+        }
+        if (bebida) {
+          addItem({
+            id: `bebida-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            name: displayName || bebida.nombre,
+            price: bebida.precio,
+            image: getExtraImagePath(displayName || bebida.nombre, bebida.imagen),
+            quantity,
+          });
+        }
+      });
+
+      // Agregar otros acompañamientos seleccionados al carrito
+      countById(config.extrasSeleccionados?.otros).forEach(([extraId, quantity]) => {
+        const extra = otrosExtras.find(e => e.id === extraId);
+        if (extra) {
+          addItem({
+            id: `extra-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            name: extra.nombre,
+            price: extra.precio,
+            image: getExtraImagePath(extra.nombre, extra.imagen),
+            quantity,
+          });
+        }
+      });
+
+      router.push('/');
+    } catch (error) {
+      console.error('Error al agregar Pizza DUO al carrito:', error);
+      alert('Hubo un error al agregar la pizza al carrito. Por favor intenta de nuevo.');
+    }
   };
 
   // Función para agregar al carrito (disponible en Step 6)
@@ -387,7 +560,18 @@ export function PizzaBuilderWizard() {
             <Step4SizeSelector
               selected={config.size}
               onSelect={(size) => {
-                updateConfig({ size });
+                const updates: Partial<PizzaConfig> = { size };
+                if (size === 'mediana') {
+                  const isSoloFamiliar = (v?: string | null) =>
+                    Boolean(v && v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes('gaucha'));
+                  if (config.half1 && isSoloFamiliar(config.half1.variety)) {
+                    updates.half1 = { ...config.half1, variety: null };
+                  }
+                  if (config.half2 && isSoloFamiliar(config.half2.variety)) {
+                    updates.half2 = { ...config.half2, variety: null };
+                  }
+                }
+                updateConfig(updates);
                 handleNext();
               }}
               onBack={handleBack}
@@ -413,6 +597,15 @@ export function PizzaBuilderWizard() {
               onUpdate={updateConfig}
               onBack={handleBack}
               half={2}
+              onNext={handleNext}
+            />
+          );
+        case 5:
+          return (
+            <Step6CustomizationOptions
+              config={config}
+              onUpdate={updateConfig}
+              onBack={handleBack}
             />
           );
         default:
@@ -462,7 +655,18 @@ export function PizzaBuilderWizard() {
             <Step4SizeSelector
               selected={config.size}
               onSelect={(size) => {
-                updateConfig({ size });
+                const updates: Partial<PizzaConfig> = { size };
+                if (size === 'mediana') {
+                  const isSoloFamiliar = (v?: string | null) =>
+                    Boolean(v && v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes('gaucha'));
+                  if (config.half1 && isSoloFamiliar(config.half1.variety)) {
+                    updates.half1 = { ...config.half1, variety: null };
+                  }
+                  if (config.half2 && isSoloFamiliar(config.half2.variety)) {
+                    updates.half2 = { ...config.half2, variety: null };
+                  }
+                }
+                updateConfig(updates);
                 handleNext();
               }}
               onBack={handleBack}
@@ -555,11 +759,21 @@ export function PizzaBuilderWizard() {
           <div className="sticky top-8">
             <OrderSummary 
               config={config} 
-              onAddToCart={config.type !== 'duo' && currentStep === totalSteps ? handleAddToCart : undefined}
+              onAddToCart={
+                currentStep === totalSteps
+                  ? (config.type === 'duo' ? handleAddDuoToCart : handleAddToCart)
+                  : undefined
+              }
             />
           </div>
         </div>
       </div>
+
+      <DuoInfoModal
+        open={missingVarietyHalf !== null}
+        halfNumber={missingVarietyHalf}
+        onClose={() => setMissingVarietyHalf(null)}
+      />
     </div>
   );
 }

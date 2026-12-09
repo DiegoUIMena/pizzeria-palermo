@@ -273,46 +273,113 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
   const price = serverPrice ?? localPrice;
 
   return (
-    <div className="bg-white rounded-2xl shadow-xl p-6 border-2 border-orange-100">
+    <div className="bg-white rounded-2xl shadow-xl p-6 border-2 border-pink-100">
       <div className="flex items-center gap-2 mb-6">
         <span className="text-2xl">🛒</span>
-        <h3 className="text-xl font-bold text-gray-900">Tu Pedido</h3>
+        <h3 className="text-xl font-bold text-gray-900">Resumen del pedido</h3>
       </div>
 
       {/* Contenido del pedido */}
       <div className="space-y-4 mb-6">
         {/* Tipo de pizza */}
-        {config.type && (
-          <div className="flex items-start gap-3 pb-3 border-b border-gray-100">
-            <span className="text-lg">🍕</span>
-            <div className="flex-1">
-              <p className="font-semibold text-gray-900">
-                {config.type === 'normal' ? 'Pizza Normal' : 'Pizza DUO'}
-              </p>
-              {config.size && (
-                <p className="text-sm text-gray-600 capitalize">{config.size}</p>
-              )}
-              {config.type === 'normal' && config.baseType === 'menu' && config.variety && (
-                <p className="text-sm text-gray-600">{config.variety}</p>
-              )}
+        {config.type && (() => {
+          let duoPizzaPrice = 0;
+          if (config.type === 'duo' && config.size && config.half1 && config.half2) {
+            const tamano = config.size as 'mediana' | 'familiar';
+            const precios = getPreciosSegunTamano(tamano);
+            const calcHalf = (half: any) => {
+              let halfTotal = 0;
+              if (half.baseType === 'custom') {
+                halfTotal = precios.baseCustom;
+              } else if (half.variety) {
+                const targetName = normalizeMenuName(half.variety);
+                const pizzaEncontrada = pizzasParaDuo.find((p) => normalizeMenuName(p.nombre) === targetName);
+                halfTotal = pizzaEncontrada
+                  ? (tamano === 'mediana' ? pizzaEncontrada.precioMediana : pizzaEncontrada.precio)
+                  : precios.baseMenu;
+              }
+              (half.simpleIngredients || []).forEach((ing: string) => {
+                halfTotal += getIngredientPrice(ing, tamano, false);
+              });
+              (half.premiumIngredients || []).forEach((ing: string) => {
+                halfTotal += getIngredientPrice(ing, tamano, true);
+              });
+              return halfTotal;
+            };
+            duoPizzaPrice = Math.max(calcHalf(config.half1), calcHalf(config.half2));
+          }
+
+          return (
+            <div className="flex items-start gap-3 pb-3 border-b border-gray-100">
+              <span className="text-lg">🍕</span>
+              <div className="flex-1">
+                <p className="font-semibold text-gray-900">
+                  {config.type === 'normal' ? 'Pizza Completa' : 'Pizza DUO'}
+                </p>
+                {config.size && (
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-gray-600 capitalize">{config.size}</span>
+                    {config.type === 'duo' && duoPizzaPrice > 0 && (
+                      <span className="text-pink-600 font-semibold">
+                        ${duoPizzaPrice.toLocaleString('es-CL')}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Base seleccionada */}
-        {config.type === 'normal' && config.baseType && (
-          <div className="flex items-start gap-3 pb-3 border-b border-gray-100">
-            <span className="text-lg">📋</span>
-            <div className="flex-1">
-              <p className="font-medium text-gray-800">
-                {config.baseType === 'menu' ? 'Del Menú' : 'Personalizada'}
-              </p>
-              {config.variety && (
-                <p className="text-sm text-gray-600">{config.variety}</p>
-              )}
+        {config.type === 'normal' && config.baseType && (() => {
+          const tamano = config.size as 'mediana' | 'familiar' | null;
+          let basePrice = 0;
+          if (tamano) {
+            const precios = getPreciosSegunTamano(tamano);
+            if (config.baseType === 'custom') {
+              basePrice = precios.baseCustom;
+            } else if (config.variety) {
+              const targetName = normalizeMenuName(config.variety);
+              const pizzaEncontrada = pizzasParaNormal.find((p) => normalizeMenuName(p.nombre) === targetName);
+              basePrice = pizzaEncontrada
+                ? (tamano === 'mediana' ? pizzaEncontrada.precioMediana : pizzaEncontrada.precio)
+                : precios.baseMenu;
+            }
+          }
+
+          return (
+            <div className="flex items-start gap-3 pb-3 border-b border-gray-100">
+              <span className="text-lg">📋</span>
+              <div className="flex-1">
+                <p className="font-medium text-gray-800">
+                  {config.baseType === 'menu' ? 'Del Menú' : 'Personalizada'}
+                </p>
+                {config.baseType === 'menu' ? (
+                  config.variety && (
+                    <div className="flex justify-between items-center text-sm mt-0.5">
+                      <span className="text-gray-600">{config.variety}</span>
+                      {basePrice > 0 && (
+                        <span className="text-pink-600 font-semibold">
+                          ${basePrice.toLocaleString('es-CL')}
+                        </span>
+                      )}
+                    </div>
+                  )
+                ) : (
+                  basePrice > 0 && (
+                    <div className="flex justify-between items-center text-sm mt-0.5">
+                      <span className="text-gray-600">Base</span>
+                      <span className="text-pink-600 font-semibold">
+                        ${basePrice.toLocaleString('es-CL')}
+                      </span>
+                    </div>
+                  )
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Configuración DUO */}
         {config.type === 'duo' && (
@@ -325,15 +392,25 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                   <p className="text-sm text-gray-600">
                     {config.half1.variety || 'Personalizada'}
                   </p>
-                  {config.half1.simpleIngredients.length > 0 && (
-                    <p className="text-xs text-gray-500 mt-1">
-                      + {config.half1.simpleIngredients.length} simples
-                    </p>
-                  )}
-                  {config.half1.premiumIngredients.length > 0 && (
-                    <p className="text-xs text-gray-500">
-                      + {config.half1.premiumIngredients.length} premium
-                    </p>
+                  {(config.half1.simpleIngredients.length > 0 || config.half1.premiumIngredients.length > 0) && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {config.half1.simpleIngredients.map((ing) => (
+                        <span
+                          key={`h1-s-${ing}`}
+                          className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full"
+                        >
+                          {ing}
+                        </span>
+                      ))}
+                      {config.half1.premiumIngredients.map((ing) => (
+                        <span
+                          key={`h1-p-${ing}`}
+                          className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full"
+                        >
+                          {ing}
+                        </span>
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>
@@ -346,15 +423,25 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                   <p className="text-sm text-gray-600">
                     {config.half2.variety || 'Personalizada'}
                   </p>
-                  {config.half2.simpleIngredients.length > 0 && (
-                    <p className="text-xs text-gray-500 mt-1">
-                      + {config.half2.simpleIngredients.length} simples
-                    </p>
-                  )}
-                  {config.half2.premiumIngredients.length > 0 && (
-                    <p className="text-xs text-gray-500">
-                      + {config.half2.premiumIngredients.length} premium
-                    </p>
+                  {(config.half2.simpleIngredients.length > 0 || config.half2.premiumIngredients.length > 0) && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {config.half2.simpleIngredients.map((ing) => (
+                        <span
+                          key={`h2-s-${ing}`}
+                          className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full"
+                        >
+                          {ing}
+                        </span>
+                      ))}
+                      {config.half2.premiumIngredients.map((ing) => (
+                        <span
+                          key={`h2-p-${ing}`}
+                          className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full"
+                        >
+                          {ing}
+                        </span>
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>
@@ -363,47 +450,40 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
         )}
 
         {/* Ingredientes extras (solo para normal) */}
-        {config.type === 'normal' && (
-          <>
-            {config.simpleIngredients.length > 0 && (
+        {config.type === 'normal' &&
+          (config.simpleIngredients.length > 0 || config.premiumIngredients.length > 0) && (() => {
+            const tamano = (config.size || 'mediana') as 'mediana' | 'familiar';
+            return (
               <div className="flex items-start gap-3 pb-3 border-b border-gray-100">
                 <span className="text-lg">🥬</span>
                 <div className="flex-1">
-                  <p className="font-medium text-gray-800">Ingredientes Simples</p>
-                  <div className="flex flex-wrap gap-1 mt-1">
+                  <p className="font-medium text-gray-800">Ingredientes</p>
+                  <div className="mt-1.5 space-y-1.5">
                     {config.simpleIngredients.map((ing) => (
-                      <span
-                        key={ing}
-                        className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full"
-                      >
-                        {ing}
-                      </span>
+                      <div key={`s-${ing}`} className="flex justify-between items-center text-sm">
+                        <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">
+                          {ing}
+                        </span>
+                        <span className="text-pink-600 font-semibold text-sm">
+                          ${getIngredientPrice(ing, tamano, false).toLocaleString('es-CL')}
+                        </span>
+                      </div>
                     ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {config.premiumIngredients.length > 0 && (
-              <div className="flex items-start gap-3 pb-3 border-b border-gray-100">
-                <span className="text-lg">✨</span>
-                <div className="flex-1">
-                  <p className="font-medium text-gray-800">Ingredientes Premium</p>
-                  <div className="flex flex-wrap gap-1 mt-1">
                     {config.premiumIngredients.map((ing) => (
-                      <span
-                        key={ing}
-                        className="text-xs bg-purple-100 text-purple-700 px-2 py-1 rounded-full"
-                      >
-                        {ing}
-                      </span>
+                      <div key={`p-${ing}`} className="flex justify-between items-center text-sm">
+                        <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">
+                          {ing}
+                        </span>
+                        <span className="text-pink-600 font-semibold text-sm">
+                          ${getIngredientPrice(ing, tamano, true).toLocaleString('es-CL')}
+                        </span>
+                      </div>
                     ))}
                   </div>
                 </div>
               </div>
-            )}
-          </>
-        )}
+            );
+          })()}
 
         {/* Customizaciones */}
         {(config.customizations.sinOregano ||
@@ -436,7 +516,7 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                       <span className="text-gray-600">
                         {qty > 1 ? `${qty}x ` : ''}{salsa.nombre}
                       </span>
-                      <span className="text-orange-600 font-semibold">
+                      <span className="text-pink-600 font-semibold">
                         ${(salsa.precio * qty).toLocaleString('es-CL')}
                       </span>
                     </div>
@@ -473,7 +553,7 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                       <span className="text-gray-600">
                         {qty > 1 ? `${qty}x ` : ''}{displayName || bebida.nombre}
                       </span>
-                      <span className="text-orange-600 font-semibold">
+                      <span className="text-pink-600 font-semibold">
                         ${(bebida.precio * qty).toLocaleString('es-CL')}
                       </span>
                     </div>
@@ -498,7 +578,7 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                       <span className="text-gray-600">
                         {qty > 1 ? `${qty}x ` : ''}{extra.nombre}
                       </span>
-                      <span className="text-orange-600 font-semibold">
+                      <span className="text-pink-600 font-semibold">
                         ${(extra.precio * qty).toLocaleString('es-CL')}
                       </span>
                     </div>
@@ -511,10 +591,10 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
       </div>
 
       {/* Precio total */}
-      <div className="pt-4 border-t-2 border-orange-200">
+      <div className="pt-4 border-t-2 border-pink-200">
         <div className="flex justify-between items-center mb-4">
           <span className="text-lg font-semibold text-gray-700">Total</span>
-          <span className="text-3xl font-bold text-orange-600">
+          <span className="text-3xl font-bold text-pink-600">
             {isServerPriceLoading ? 'Calculando...' : `$${price.toLocaleString('es-CL')}`}
           </span>
         </div>
@@ -522,23 +602,46 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
           <div className="text-xs text-red-600 text-center mb-3">{serverPriceError}</div>
         )}
 
-        {/* Botón de agregar al carrito (solo visible en step 6) */}
-        {onAddToCart && (
-          <button
-            onClick={onAddToCart}
-            className={`
-              w-full py-4 rounded-xl font-bold text-lg transition-all duration-300
-              ${
-                price > 0
-                  ? 'bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white shadow-lg hover:shadow-xl transform hover:scale-105'
-                  : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-              }
-            `}
-            disabled={price === 0 || isServerPriceLoading}
-          >
-            {price > 0 && !isServerPriceLoading ? 'Agregar al Carrito 🛒' : 'Configura tu pizza'}
-          </button>
-        )}
+        {/* Botón de agregar al carrito */}
+        {onAddToCart && (() => {
+          const isDuoReady =
+            config.type !== 'duo' ||
+            ((config.half1?.baseType === 'custom' || Boolean(config.half1?.variety)) &&
+              (config.half2?.baseType === 'custom' || Boolean(config.half2?.variety)));
+          const isReadyToAdd = price > 0 && !isServerPriceLoading && isDuoReady;
+
+          return (
+            <>
+              <style jsx>{`
+                @keyframes addToCartGlow {
+                  0%, 100% {
+                    box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.65), 0 8px 20px rgba(236, 72, 153, 0.35);
+                  }
+                  50% {
+                    box-shadow: 0 0 0 8px rgba(236, 72, 153, 0), 0 8px 28px rgba(236, 72, 153, 0.6);
+                  }
+                }
+                .add-to-cart-ready {
+                  animation: addToCartGlow 1.7s ease-in-out infinite;
+                }
+              `}</style>
+              <button
+                onClick={onAddToCart}
+                className={`
+                  w-full py-4 rounded-xl font-bold text-lg transition-all duration-300
+                  ${
+                    isReadyToAdd
+                      ? 'bg-gradient-to-r from-pink-500 to-fuchsia-600 hover:from-pink-600 hover:to-fuchsia-700 text-white shadow-lg hover:shadow-xl transform hover:scale-105 add-to-cart-ready'
+                      : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                  }
+                `}
+                disabled={!isReadyToAdd}
+              >
+                {isReadyToAdd ? 'Agregar al Carrito 🛒' : 'Configura tu pizza'}
+              </button>
+            </>
+          );
+        })()}
       </div>
 
       {/* Info adicional */}

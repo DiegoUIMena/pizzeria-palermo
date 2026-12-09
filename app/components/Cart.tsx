@@ -1682,9 +1682,10 @@ const Cart = ({ onClose }: CartProps) => {
 
   // Función para obtener precios de ingredientes según tamaño (desde Firebase)
   const getIngredientPrices = (size: string) => {
+    const isMediana = (size || "").toLowerCase() === "mediana"
     // Si aún no se cargaron los precios, usar fallback
     if (!preciosConfig) {
-      if (size === "Mediana") {
+      if (isMediana) {
         return { simple: 700, premium: 2500 }
       } else {
         return { simple: 1000, premium: 3500 }
@@ -1692,7 +1693,7 @@ const Cart = ({ onClose }: CartProps) => {
     }
 
     // Usar precios desde Firebase
-    if (size === "Mediana") {
+    if (isMediana) {
       return {
         simple: preciosConfig.pizzaSizes.mediana.simpleExtraPrice,
         premium: preciosConfig.pizzaSizes.mediana.premiumExtraPrice
@@ -3049,12 +3050,38 @@ const Cart = ({ onClose }: CartProps) => {
                             <div className="flex justify-between">
                               <span className="text-gray-600">
                                 {displayItem.name.includes("DUO")
-                                  ? `Pizza DUO (${displayItem.size}):`
+                                  ? "Pizza DUO:"
                                   : displayItem.selectedMenuPizza && displayItem.selectedMenuPizza !== "base"
-                                    ? `Pizza base ${displayItem.selectedMenuPizza} (${displayItem.size}):`
-                                    : `Pizza base (${displayItem.size}):`}
+                                    ? `Pizza base ${displayItem.selectedMenuPizza}:`
+                                    : "Pizza base:"}
                               </span>
-                              <span>${(displayItem.basePrice || 0).toLocaleString()}</span>
+                              <span>
+                                ${(() => {
+                                  if (displayItem.basePrice && displayItem.basePrice > 0) {
+                                    return displayItem.basePrice.toLocaleString();
+                                  }
+                                  const isMediana = (displayItem.size || "").toLowerCase() === "mediana";
+                                  const isCustom = !displayItem.selectedMenuPizza || displayItem.selectedMenuPizza === "base";
+                                  if (isCustom) {
+                                    const fallbackBase = preciosConfig
+                                      ? (isMediana
+                                          ? preciosConfig.pizzaSizes.mediana.simpleBasePrice
+                                          : preciosConfig.pizzaSizes.familiar.simpleBasePrice)
+                                      : (isMediana ? 8000 : 10000);
+                                    return fallbackBase.toLocaleString();
+                                  }
+                                  const simpleSum = (displayItem.ingredients || []).reduce((acc, ing, idx) => {
+                                    if (displayItem.name.includes("Promo") && idx < 2) return acc;
+                                    const m = ing.match(/^(.+?)\s*\((\d+)\)$/);
+                                    return acc + ingredientPrices.simple * (m ? parseInt(m[2]) : 1);
+                                  }, 0);
+                                  const premiumSum = (displayItem.premiumIngredients || []).reduce((acc, ing) => {
+                                    const m = ing.match(/^(.+?)\s*\((\d+)\)$/);
+                                    return acc + ingredientPrices.premium * (m ? parseInt(m[2]) : 1);
+                                  }, 0);
+                                  return Math.max(0, (displayItem.price || 0) - simpleSum - premiumSum).toLocaleString();
+                                })()}
+                              </span>
                             </div>
 
                             {/* Ingredientes simples individuales */}

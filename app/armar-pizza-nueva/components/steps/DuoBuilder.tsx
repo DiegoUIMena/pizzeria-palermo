@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { ChevronDown, PlusCircle } from 'lucide-react';
 import { PizzaConfig } from '../PizzaBuilderWizard';
+import { DuoInfoModal } from '../DuoInfoModal';
 import { IngredientChip } from '../cards/IngredientChip';
 import { PizzaVarietyCard } from '../cards/PizzaVarietyCard';
 import { usePizzaBuilderData } from '../../hooks/usePizzaBuilderData';
@@ -91,6 +93,12 @@ interface DuoBuilderProps {
 
 export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilderProps) {
   const activeHalf = half;
+  const [showExtras, setShowExtras] = useState(false);
+
+  // Al cambiar de mitad, volver a colapsar los adicionales por defecto
+  useEffect(() => {
+    setShowExtras(false);
+  }, [activeHalf]);
   const {
     loading,
     pizzasParaDuo,
@@ -108,6 +116,11 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
   const precios = getPreciosSegunTamano(tamano);
   const simplePrice = precios.simple;
   const premiumPrice = precios.premium;
+
+  // Filtrar variedades disponibles según tamaño (ej. Gaucha solo en Familiar)
+  const variedadesDisponibles = tamano === 'mediana'
+    ? pizzasParaDuo.filter((v) => v.disponibleMediana !== false)
+    : pizzasParaDuo;
 
   // Inicializar mitades si no existen
   if (!config.half1) {
@@ -186,22 +199,33 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
     return halfTotal;
   };
 
+  const [missingVarietyHalf, setMissingVarietyHalf] = useState<1 | 2 | null>(null);
+
   const handleNextStep = () => {
-    if (config.half1?.baseType === 'menu' && !config.half1?.variety) {
-      alert('Por favor selecciona una pizza para la Mitad 1');
+    if (half === 1 && config.half1?.baseType === 'menu' && !config.half1?.variety) {
+      setMissingVarietyHalf(1);
+      return;
+    }
+    if (half === 2 && config.half2?.baseType === 'menu' && !config.half2?.variety) {
+      setMissingVarietyHalf(2);
       return;
     }
     if (onNext) onNext();
+    if (typeof window !== 'undefined') {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
   };
 
   const handleComplete = () => {
     // Validar que ambas mitades estén configuradas
     if (config.half1?.baseType === 'menu' && !config.half1?.variety) {
-      alert('Por favor selecciona una pizza para la Mitad 1');
+      setMissingVarietyHalf(1);
       return;
     }
     if (config.half2?.baseType === 'menu' && !config.half2?.variety) {
-      alert('Por favor selecciona una pizza para la Mitad 2');
+      setMissingVarietyHalf(2);
       return;
     }
 
@@ -305,30 +329,43 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
       </div>
 
       {/* Selector de mitad activa (solo visual) */}
+      <style jsx>{`
+        @keyframes fuchsiaHalfPulse {
+          0%, 100% {
+            box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.55), 0 4px 12px rgba(236, 72, 153, 0.25);
+          }
+          50% {
+            box-shadow: 0 0 0 6px rgba(236, 72, 153, 0), 0 4px 18px rgba(236, 72, 153, 0.45);
+          }
+        }
+        .duo-half-pulse {
+          animation: fuchsiaHalfPulse 1.8s ease-in-out infinite;
+        }
+      `}</style>
       <div className="flex gap-3 bg-gray-100 p-2 rounded-xl">
         <div
           className={`
-            flex-1 py-3 px-4 rounded-lg font-semibold text-center transition-all
+            flex-1 py-3 px-4 rounded-lg font-bold text-center transition-all
             ${
               activeHalf === 1
-                ? 'bg-white text-orange-600 shadow-md'
+                ? 'bg-pink-600 text-white border-2 border-pink-500 duo-half-pulse'
                 : 'text-gray-400 opacity-60'
             }
           `}
         >
-          ◀️ Mitad 1 (Izquierda) {activeHalf === 1 && '(Configurando)'}
+          Mitad 1
         </div>
         <div
           className={`
-            flex-1 py-3 px-4 rounded-lg font-semibold text-center transition-all
+            flex-1 py-3 px-4 rounded-lg font-bold text-center transition-all
             ${
               activeHalf === 2
-                ? 'bg-white text-orange-600 shadow-md'
+                ? 'bg-pink-600 text-white border-2 border-pink-500 duo-half-pulse'
                 : 'text-gray-400 opacity-60'
             }
           `}
         >
-          Mitad 2 (Derecha) ▶️ {activeHalf === 2 && '(Configurando)'}
+          Mitad 2
         </div>
       </div>
 
@@ -344,8 +381,8 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
                 p-4 rounded-lg border-2 transition-all
                 ${
                   currentHalf.baseType === 'menu'
-                    ? 'border-orange-500 bg-orange-50'
-                    : 'border-gray-300 bg-white hover:border-orange-300'
+                    ? 'border-pink-500 bg-pink-50'
+                    : 'border-gray-300 bg-white hover:border-pink-300'
                 }
               `}
             >
@@ -358,8 +395,8 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
                 p-4 rounded-lg border-2 transition-all
                 ${
                   currentHalf.baseType === 'custom'
-                    ? 'border-orange-500 bg-orange-50'
-                    : 'border-gray-300 bg-white hover:border-orange-300'
+                    ? 'border-pink-500 bg-pink-50'
+                    : 'border-gray-300 bg-white hover:border-pink-300'
                 }
               `}
             >
@@ -379,7 +416,7 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[340px] overflow-y-auto pr-1">
-                {pizzasParaDuo.map((variety) => (
+                {variedadesDisponibles.map((variety) => (
                   <PizzaVarietyCard
                     key={variety.id}
                     id={variety.id}
@@ -396,102 +433,124 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
         )}
 
         {/* Selección de ingredientes */}
-        <div className="mb-6">
-          <h3 className="font-bold text-gray-900 mb-3">Ingredientes adicionales</h3>
-          {loading ? (
-            <p className="text-sm text-gray-600">Cargando ingredientes...</p>
-          ) : (
-            <>
-              {/* Simples */}
-              {ingredientesSimples.length > 0 && (
-                <div className="mb-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-sm font-semibold text-gray-700">🥬 Simples</p>
-                    <span className="text-xs font-semibold text-green-600 bg-green-50 px-2.5 py-1 rounded-full">
-                      ${simplePrice.toLocaleString('es-CL')} c/u
-                    </span>
+        {(() => {
+          const isMenuBase = currentHalf?.baseType === 'menu';
+          const totalExtrasSelected =
+            (currentHalf?.simpleIngredients?.length || 0) +
+            (currentHalf?.premiumIngredients?.length || 0);
+          const isExpanded = !isMenuBase || showExtras;
+
+          return (
+            <div className="mb-6">
+              {isMenuBase ? (
+                <button
+                  type="button"
+                  onClick={() => setShowExtras((prev) => !prev)}
+                  aria-expanded={showExtras}
+                  className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border-2 transition-all duration-200 text-left shadow-xs ${
+                    showExtras
+                      ? 'border-pink-500 bg-pink-50/90 text-pink-900'
+                      : 'border-pink-300 bg-gradient-to-r from-pink-50 to-fuchsia-50 hover:border-pink-500 hover:shadow-sm text-gray-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <PlusCircle className="w-5 h-5 text-pink-600 shrink-0" />
+                    <div className="min-w-0">
+                      <span className="block font-bold text-sm sm:text-base text-gray-900 leading-tight">
+                        También puedes agregarle adicionales
+                      </span>
+                      <span className="block text-xs text-gray-600 mt-0.5">
+                        {showExtras
+                          ? 'Toca para ocultar los ingredientes simples y premium'
+                          : 'Toca aquí para ver ingredientes simples y premium'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[280px] overflow-y-auto pr-1">
-                    {ingredientesSimples.map((ing) => (
-                      <IngredientChip
-                        key={ing.id}
-                        name={getIngredientDisplayName(ing, tamano)}
-                        rawName={ing.nombre}
-                        price={simplePrice}
-                        type="simple"
-                        selected={currentHalf?.simpleIngredients?.includes(ing.nombre) || false}
-                        onClick={() => toggleIngredient(ing.nombre, 'simple')}
-                      />
-                    ))}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {totalExtrasSelected > 0 && (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-pink-600 text-white">
+                        {totalExtrasSelected} {totalExtrasSelected === 1 ? 'extra' : 'extras'}
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={`w-5 h-5 text-pink-600 transition-transform duration-300 ${
+                        showExtras ? 'rotate-180' : 'rotate-0'
+                      }`}
+                    />
                   </div>
-                </div>
+                </button>
+              ) : (
+                <h3 className="font-bold text-gray-900 mb-3">Ingredientes adicionales</h3>
               )}
 
-              {/* Premium */}
-              {ingredientesPremium.length > 0 && (
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-sm font-semibold text-gray-700">✨ Premium</p>
-                    <span className="text-xs font-semibold text-purple-600 bg-purple-50 px-2.5 py-1 rounded-full">
-                      ${premiumPrice.toLocaleString('es-CL')} c/u
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[280px] overflow-y-auto pr-1">
-                    {ingredientesPremium.map((ing) => (
-                      <IngredientChip
-                        key={ing.id}
-                        name={getIngredientDisplayName(ing, tamano, true)}
-                        rawName={ing.nombre}
-                        price={premiumPrice}
-                        type="premium"
-                        selected={currentHalf?.premiumIngredients?.includes(ing.nombre) || false}
-                        onClick={() => toggleIngredient(ing.nombre, 'premium')}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
+              <div
+                className={`grid transition-all duration-300 ease-in-out ${
+                  isExpanded
+                    ? 'grid-rows-[1fr] opacity-100 mt-4'
+                    : 'grid-rows-[0fr] opacity-0 mt-0'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  {loading ? (
+                    <p className="text-sm text-gray-600">Cargando ingredientes...</p>
+                  ) : (
+                    <>
+                      {/* Simples */}
+                      {ingredientesSimples.length > 0 && (
+                        <div className="mb-5">
+                          <div className="flex items-center justify-between mb-3">
+                            <p className="text-sm font-semibold text-gray-700">🥬 Simples</p>
+                            <span className="text-xs font-semibold text-green-600 bg-green-50 px-2.5 py-1 rounded-full">
+                              ${simplePrice.toLocaleString('es-CL')} c/u
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[280px] overflow-y-auto pr-1">
+                            {ingredientesSimples.map((ing) => (
+                              <IngredientChip
+                                key={ing.id}
+                                name={getIngredientDisplayName(ing, tamano)}
+                                rawName={ing.nombre}
+                                price={simplePrice}
+                                type="simple"
+                                selected={currentHalf?.simpleIngredients?.includes(ing.nombre) || false}
+                                onClick={() => toggleIngredient(ing.nombre, 'simple')}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
-      {/* Status de configuración */}
-      <div className="grid grid-cols-2 gap-4">
-        <div
-          className={`
-          p-4 rounded-xl border-2
-          ${
-            config.half1?.variety || config.half1?.baseType === 'custom'
-              ? 'border-green-500 bg-green-50'
-              : 'border-gray-300 bg-gray-50'
-          }
-        `}
-        >
-          <p className="text-sm font-semibold text-gray-700 mb-1">◀️ Mitad 1</p>
-          <p className="text-xs text-gray-600">
-            {config.half1?.variety || config.half1?.baseType === 'custom'
-              ? config.half1.variety || 'Personalizada'
-              : 'No configurada'}
-          </p>
-        </div>
-        <div
-          className={`
-          p-4 rounded-xl border-2
-          ${
-            config.half2?.variety || config.half2?.baseType === 'custom'
-              ? 'border-green-500 bg-green-50'
-              : 'border-gray-300 bg-gray-50'
-          }
-        `}
-        >
-          <p className="text-sm font-semibold text-gray-700 mb-1">▶️ Mitad 2</p>
-          <p className="text-xs text-gray-600">
-            {config.half2?.variety || config.half2?.baseType === 'custom'
-              ? config.half2.variety || 'Personalizada'
-              : 'No configurada'}
-          </p>
-        </div>
+                      {/* Premium */}
+                      {ingredientesPremium.length > 0 && (
+                        <div>
+                          <div className="flex items-center justify-between mb-3">
+                            <p className="text-sm font-semibold text-gray-700">✨ Premium</p>
+                            <span className="text-xs font-semibold text-purple-600 bg-purple-50 px-2.5 py-1 rounded-full">
+                              ${premiumPrice.toLocaleString('es-CL')} c/u
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[280px] overflow-y-auto pr-1">
+                            {ingredientesPremium.map((ing) => (
+                              <IngredientChip
+                                key={ing.id}
+                                name={getIngredientDisplayName(ing, tamano, true)}
+                                rawName={ing.nombre}
+                                price={premiumPrice}
+                                type="premium"
+                                selected={currentHalf?.premiumIngredients?.includes(ing.nombre) || false}
+                                onClick={() => toggleIngredient(ing.nombre, 'premium')}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Botones */}
@@ -502,22 +561,19 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
         >
           ← Volver
         </button>
-        {half === 1 ? (
-          <button
-            onClick={handleNextStep}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-8 py-4 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transition-all transform hover:scale-105"
-          >
-            Siguiente Mitad (Mitad 2) →
-          </button>
-        ) : (
-          <button
-            onClick={handleComplete}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-8 py-4 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transition-all transform hover:scale-105"
-          >
-            ✓ Agregar al Carrito
-          </button>
-        )}
+        <button
+          onClick={handleNextStep}
+          className="w-full sm:w-auto flex items-center justify-center gap-2 px-8 py-4 bg-gradient-to-r from-pink-500 to-pink-600 hover:from-pink-600 hover:to-pink-700 text-white font-bold rounded-xl shadow-lg hover:shadow-xl transition-all transform hover:scale-105"
+        >
+          {half === 1 ? 'Siguiente Mitad (Mitad 2) →' : 'Siguiente →'}
+        </button>
       </div>
+
+      <DuoInfoModal
+        open={missingVarietyHalf !== null}
+        halfNumber={missingVarietyHalf}
+        onClose={() => setMissingVarietyHalf(null)}
+      />
     </div>
   );
 }

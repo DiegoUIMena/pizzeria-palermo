@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig";
+import { isPizzaAvailableInDuo } from "@/lib/pizza-duo-utils";
 
 /**
  * Hook personalizado para la nueva experiencia de pizza builder
@@ -70,11 +71,11 @@ export function usePizzaBuilderData() {
       .sort((a, b) => a.nombre.localeCompare(b.nombre));
   }, [itemsMenu]);
 
-  // Filtrar pizzas del menú para Pizza DUO (excluir más pizzas y productos no-pizza)
+  // Filtrar pizzas del menú para Pizza DUO (respeta disponibleEnDuo y exclusiones por defecto)
   const pizzasParaDuo = useMemo(() => {
     if (!Array.isArray(itemsMenu) || itemsMenu.length === 0) return [];
 
-    const exclusionesDuo = ['4 estaciones', 'cuatro estaciones', '4 quesos', 'cuatro quesos', 'entre rios', 'entre ríos', 'gaucha'];
+    const pizzasSoloFamiliarDuo = ['gaucha'];
 
     return itemsMenu
       .filter((pizza: any) => {
@@ -87,28 +88,31 @@ export function usePizzaBuilderData() {
           return false;
         }
 
-        // Excluir pizzas en la lista de exclusiones
-        const nombreNormalizado = normalizeText(pizza.nombre || '');
-        const excluida = exclusionesDuo.some(exclusion => nombreNormalizado.includes(exclusion));
-
-        if (excluida) {
+        // Respetar el switch disponibleEnDuo (con fallback a exclusiones por defecto)
+        if (!isPizzaAvailableInDuo(pizza)) {
           return false;
         }
 
         return true;
       })
-      .map((pizza: any) => ({
-        id: pizza.id,
-        nombre: pizza.nombre,
-        descripcion: pizza.descripcion || '',
-        precio: pizza.precio || 0,
-        precioMediana: pizza.precioMediana || pizza.precio || 0,
-        disponibleMediana: true,
-        disponibleFamiliar: pizza.disponibleFamiliar !== false,
-        imagen: pizza.imagen || '/placeholder.svg',
-        categoria: pizza.categoria || '',
-        ingredientes: pizza.ingredientes || [],
-      }))
+      .map((pizza: any) => {
+        const nombreNorm = normalizeText(pizza.nombre || '');
+        const esSoloFamiliar = pizzasSoloFamiliarDuo.some(p => nombreNorm.includes(p));
+        const tieneMediana = pizza.disponibleMediana !== false && !esSoloFamiliar;
+
+        return {
+          id: pizza.id,
+          nombre: pizza.nombre,
+          descripcion: pizza.descripcion || '',
+          precio: pizza.precio || 0,
+          precioMediana: tieneMediana ? (pizza.precioMediana || pizza.precio || 0) : 0,
+          disponibleMediana: tieneMediana,
+          disponibleFamiliar: pizza.disponibleFamiliar !== false,
+          imagen: pizza.imagen || '/placeholder.svg',
+          categoria: pizza.categoria || '',
+          ingredientes: pizza.ingredientes || [],
+        };
+      })
       .sort((a, b) => a.nombre.localeCompare(b.nombre));
   }, [itemsMenu]);
 

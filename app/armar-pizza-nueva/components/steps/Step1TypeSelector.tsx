@@ -25,9 +25,9 @@ export function Step1TypeSelector({ selected, onSelect }: Step1TypeSelectorProps
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8">
         <PizzaTypeCard
           type="normal"
-          title="Pizza Normal"
+          title="Pizza Completa"
           description="Una pizza completa con tus ingredientes favoritos"
-          icon={<Image src="/iconos/pizza-entera.svg" alt="Pizza Normal" width={128} height={128} className="mx-auto lg:mx-0" />}
+          icon={<Image src="/iconos/pizza-entera.svg" alt="Pizza Completa" width={128} height={128} className="mx-auto lg:mx-0" />}
           selected={selected === 'normal'}
           onClick={() => onSelect('normal')}
         />
@@ -43,7 +43,7 @@ export function Step1TypeSelector({ selected, onSelect }: Step1TypeSelectorProps
       </div>
 
       {/* Ayuda visual */}
-      <div className="mt-8 p-4 bg-gradient-to-r from-orange-50 to-red-50 rounded-xl border border-orange-200">
+      <div className="mt-8 p-4 bg-gradient-to-r from-pink-50 to-red-50 rounded-xl border border-pink-200">
         <div className="flex items-start gap-3">
           <span className="text-2xl">💡</span>
           <div>

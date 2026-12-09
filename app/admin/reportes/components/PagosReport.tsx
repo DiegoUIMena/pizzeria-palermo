@@ -670,13 +670,32 @@ export default function PagosReport({ orders }: PagosReportProps) {
       if (!isValidSale(order)) return;
       validOrdersInPeriod.push(order);
 
+      const pagosCombinados = Array.isArray(order.pagosCombinados) && order.pagosCombinados.length > 0
+        ? order.pagosCombinados
+        : null;
       const cat = getMetodoCategoria(order.metodoPago);
       const orderTotal = Number(order.total) || 0;
       const orderDelivery = getOrderDeliveryFee(order);
       const orderVentaNeta = Math.max(0, orderTotal - orderDelivery);
 
-      // Métricas por categoría de método de pago (reflejan siempre el total de su categoría en el período)
-      if (cat === "efectivo") {
+      // Métricas por categoría de método de pago (reflejan siempre el total real de su categoría en el período)
+      if (pagosCombinados) {
+        pagosCombinados.forEach(pago => {
+          const pagoCat = getMetodoCategoria(pago.metodo);
+          const pagoMonto = Number(pago.monto) || 0;
+          if (pagoMonto <= 0) return;
+          if (pagoCat === "efectivo") {
+            tEfectivo += pagoMonto;
+            countEfectivo++;
+          } else if (pagoCat === "transferencia") {
+            tTransferencia += pagoMonto;
+            countTransferencia++;
+          } else if (pagoCat === "tarjeta") {
+            tTarjetas += pagoMonto;
+            countTarjetas++;
+          }
+        });
+      } else if (cat === "efectivo") {
         tEfectivo += orderTotal;
         countEfectivo++;
       } else if (cat === "transferencia") {
@@ -689,7 +708,11 @@ export default function PagosReport({ orders }: PagosReportProps) {
 
       // Si metodoFilter === "todos", suman todos los métodos del período.
       // Si hay un método específico seleccionado (ej. "efectivo"), se filtran por ese método.
-      const matchMetodo = metodoFilter === "todos" || cat === metodoFilter;
+      const matchMetodo =
+        metodoFilter === "todos" ||
+        (pagosCombinados
+          ? pagosCombinados.some(p => getMetodoCategoria(p.metodo) === metodoFilter)
+          : cat === metodoFilter);
       if (matchMetodo) {
         if (orderDelivery > 0 || isDeliveryOrder(order)) {
           tDelivery += orderDelivery;
@@ -730,8 +753,15 @@ export default function PagosReport({ orders }: PagosReportProps) {
 
         // Filtro por método de pago
         if (metodoFilter !== "todos") {
-          const cat = getMetodoCategoria(order.metodoPago);
-          if (cat !== metodoFilter) return false;
+          const pagosCombinados = Array.isArray(order.pagosCombinados) && order.pagosCombinados.length > 0
+            ? order.pagosCombinados
+            : null;
+          if (pagosCombinados) {
+            if (!pagosCombinados.some(p => getMetodoCategoria(p.metodo) === metodoFilter)) return false;
+          } else {
+            const cat = getMetodoCategoria(order.metodoPago);
+            if (cat !== metodoFilter) return false;
+          }
         }
 
         return true;
@@ -1384,18 +1414,40 @@ export default function PagosReport({ orders }: PagosReportProps) {
 
                         {/* Método */}
                         <TableCell>
-                          <span className="flex items-center gap-1.5 text-xs font-medium">
-                            {cat === "tarjeta" ? (
-                              <CreditCard className="w-4 h-4 text-blue-500 shrink-0" />
-                            ) : cat === "efectivo" ? (
-                              <Banknote className="w-4 h-4 text-emerald-500 shrink-0" />
-                            ) : cat === "transferencia" ? (
-                              <Building className="w-4 h-4 text-purple-500 shrink-0" />
-                            ) : (
-                              <CreditCard className="w-4 h-4 text-gray-500 shrink-0" />
-                            )}
-                            <span>{order.metodoPago || "Sin método"}</span>
-                          </span>
+                          {Array.isArray(order.pagosCombinados) && order.pagosCombinados.length > 0 ? (
+                            <div className="flex flex-col gap-0.5 text-xs font-medium">
+                              {order.pagosCombinados.map((pago, idx) => {
+                                const pagoCat = getMetodoCategoria(pago.metodo);
+                                return (
+                                  <span key={`${pago.metodo}-${idx}`} className="flex items-center gap-1.5">
+                                    {pagoCat === "tarjeta" ? (
+                                      <CreditCard className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                                    ) : pagoCat === "efectivo" ? (
+                                      <Banknote className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                    ) : (
+                                      <Building className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                                    )}
+                                    <span>
+                                      {pago.metodo}: ${(Number(pago.monto) || 0).toLocaleString("es-CL")}
+                                    </span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <span className="flex items-center gap-1.5 text-xs font-medium">
+                              {cat === "tarjeta" ? (
+                                <CreditCard className="w-4 h-4 text-blue-500 shrink-0" />
+                              ) : cat === "efectivo" ? (
+                                <Banknote className="w-4 h-4 text-emerald-500 shrink-0" />
+                              ) : cat === "transferencia" ? (
+                                <Building className="w-4 h-4 text-purple-500 shrink-0" />
+                              ) : (
+                                <CreditCard className="w-4 h-4 text-gray-500 shrink-0" />
+                              )}
+                              <span>{order.metodoPago || "Sin método"}</span>
+                            </span>
+                          )}
                         </TableCell>
 
                         {/* Estado Pago */}
