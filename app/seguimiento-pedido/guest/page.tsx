@@ -9,7 +9,11 @@ import { Input } from '@/components/ui/input'
 import { ArrowLeft, Clock, Package, Truck, CheckCircle, Store } from 'lucide-react'
 import { functions } from '@/lib/firebase'
 import { httpsCallable } from 'firebase/functions'
-import { validateGuestTrackingToken } from '@/lib/guest-tracking'
+import {
+  getGuestOrderSession,
+  saveGuestOrderSession,
+  clearGuestOrderSession,
+} from '@/lib/guest-tracking-storage'
 
 interface GuestOrder {
   id: string
@@ -125,9 +129,59 @@ function SeguimientoPedidoGuestContent() {
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [searched, setSearched] = useState(false)
-  const [authMode, setAuthMode] = useState<'token' | 'manual'>('manual')
-  const [lookupData, setLookupData] = useState<{email?: string; phone?: string; token?: string} | null>(null)
+  const [authMode, setAuthMode] = useState<'session' | 'token' | 'manual'>('manual')
+  const [lookupData, setLookupData] = useState<{
+    orderId?: string
+    accessToken?: string
+    email?: string
+    phone?: string
+    token?: string
+  } | null>(null)
   const [playedSound, setPlayedSound] = useState<Set<string>>(new Set())
+  const isFetchingRef = useRef(false)
+
+  const loadOrderBySession = useCallback(async (orderId: string, accessToken: string, silent = false) => {
+    if (isFetchingRef.current && silent) return
+    isFetchingRef.current = true
+    try {
+      if (!silent) {
+        setLoading(true)
+        setError('')
+      }
+
+      const response = await getGuestOrderTracking({
+        orderId,
+        accessToken,
+        includeCompleted: true,
+      })
+
+      const data = response.data as { success: boolean; orders?: GuestOrder[] }
+      const fetchedOrders = Array.isArray(data?.orders) ? data.orders : []
+      setOrders(fetchedOrders)
+
+      const currentStatus = normalizeStatus(String(fetchedOrders[0]?.estado || ''))
+      if (
+        fetchedOrders.length === 0 ||
+        currentStatus === 'entregado' ||
+        currentStatus === 'cancelado' ||
+        currentStatus === 'pago rechazado'
+      ) {
+        clearGuestOrderSession()
+      }
+    } catch (err: any) {
+      const code = String(err?.code || '')
+      if (code.includes('permission-denied') || code.includes('not-found')) {
+        clearGuestOrderSession()
+      }
+      if (!silent) {
+        const message = err instanceof Error ? err.message : 'Error desconocido'
+        setError('Error al cargar seguimiento del pedido: ' + message)
+      }
+    } finally {
+      isFetchingRef.current = false
+      if (!silent) setLoading(false)
+    }
+  }, [])
 
   const loadOrders = useCallback(async (customerEmail: string, customerPhone: string, silent = false) => {
     try {
@@ -148,34 +202,48 @@ function SeguimientoPedidoGuestContent() {
     }
   }, [])
 
-  const validateTokenAndLoadOrders = useCallback(async (token: string) => {
-    setLoading(true)
-    setError('')
+  const validateTokenAndLoadOrders = useCallback(async (token: string, silent = false) => {
+    if (!silent) {
+      setLoading(true)
+      setError('')
+    }
 
     try {
-      const validation = validateGuestTrackingToken(token)
-
-      if (!validation.valid) {
-        setError(validation.error || 'Token inválido o expirado')
-        setLoading(false)
-        return
+      // Delegar siempre la validación criptográfica del token al backend
+      const response = await getGuestOrderTracking({ token })
+      const data = response.data as { success: boolean; orders?: GuestOrder[] }
+      setOrders(Array.isArray(data?.orders) ? data.orders : [])
+      setSearched(true)
+    } catch (err: unknown) {
+      if (!silent) {
+        const message = err instanceof Error ? err.message : 'Token inválido o expirado'
+        setError(message)
       }
-
-      if (validation.email && validation.phone) {
-        setEmail(validation.email)
-        setPhone(validation.phone)
-        await loadOrders(validation.email, validation.phone)
-        setSearched(true)
-      }
-    } catch {
-      setError('Error al validar token')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
-  }, [loadOrders])
+  }, [])
 
-  // Intentar validar token si viene en URL
+  // Prioridad 1: orderId + accessToken (URL o sessionStorage aislado por pestaña)
+  // Prioridad 2: token HMAC (validado en backend)
+  // Prioridad 3: búsqueda manual (email + phone)
   useEffect(() => {
+    const orderIdFromQuery = (searchParams.get('orderId') || '').trim()
+    const accessTokenFromQuery = (searchParams.get('accessToken') || '').trim()
+
+    if (orderIdFromQuery && accessTokenFromQuery) {
+      setAuthMode('session')
+      setSearched(true)
+      setLookupData({ orderId: orderIdFromQuery, accessToken: accessTokenFromQuery })
+      saveGuestOrderSession({
+        orderId: orderIdFromQuery,
+        orderNumber: '',
+        accessToken: accessTokenFromQuery,
+      })
+      loadOrderBySession(orderIdFromQuery, accessTokenFromQuery)
+      return
+    }
+
     const token = searchParams.get('token')
     if (token) {
       setAuthMode('token')
@@ -198,17 +266,14 @@ function SeguimientoPedidoGuestContent() {
       return
     }
 
-    const stored = localStorage.getItem('guestTrackingData')
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored)
-        if (parsed?.email) setEmail(parsed.email)
-        if (parsed?.phone) setPhone(parsed.phone)
-      } catch {
-        // Ignorar datos corruptos de storage
-      }
+    const session = getGuestOrderSession()
+    if (session) {
+      setAuthMode('session')
+      setSearched(true)
+      setLookupData({ orderId: session.orderId, accessToken: session.accessToken })
+      loadOrderBySession(session.orderId, session.accessToken)
     }
-  }, [searchParams, validateTokenAndLoadOrders, loadOrders])
+  }, [searchParams, loadOrderBySession, validateTokenAndLoadOrders, loadOrders])
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -235,30 +300,82 @@ function SeguimientoPedidoGuestContent() {
     await loadOrders(email, phone)
   }
 
-  useEffect(() => {
-    if (!lookupData) return
+  const activeOrder = orders[0] || null
+  const activeOrderNormalizedStatus = normalizeStatus(String(activeOrder?.estado || ''))
+  const isOrderFinalized =
+    activeOrderNormalizedStatus === 'entregado' ||
+    activeOrderNormalizedStatus === 'cancelado' ||
+    activeOrderNormalizedStatus === 'pago rechazado'
 
-    const intervalId = window.setInterval(async () => {
+  useEffect(() => {
+    if (!lookupData || isOrderFinalized) return
+
+    const pollOnce = async () => {
+      if (lookupData.orderId && lookupData.accessToken) {
+        await loadOrderBySession(lookupData.orderId, lookupData.accessToken, true)
+        return
+      }
+
       if (lookupData.token) {
-        try {
-          const response = await getGuestOrderTracking({ token: lookupData.token })
-          const data = response.data as { success: boolean; orders?: GuestOrder[] }
-          setOrders(Array.isArray(data?.orders) ? data.orders : [])
-        } catch {
-          // Evitar ruido en cada intervalo
-        }
+        await validateTokenAndLoadOrders(lookupData.token, true)
         return
       }
 
       if (lookupData.email && lookupData.phone) {
         await loadOrders(lookupData.email, lookupData.phone, true)
       }
-    }, 15000)
+    }
 
-    return () => window.clearInterval(intervalId)
-  }, [lookupData, loadOrders])
+    // Usar Web Worker para evitar que el navegador congele o estrangule el polling en pestañas en segundo plano
+    let worker: Worker | null = null
+    try {
+      const code = `
+        let timer = null;
+        self.onmessage = function(e) {
+          if (e.data === 'start') {
+            if (timer) clearInterval(timer);
+            timer = setInterval(() => {
+              self.postMessage('tick');
+            }, 4000);
+          } else if (e.data === 'stop') {
+            if (timer) clearInterval(timer);
+          }
+        }
+      `
+      const blob = new Blob([code], { type: 'application/javascript' })
+      worker = new Worker(URL.createObjectURL(blob))
+      worker.onmessage = (e) => {
+        if (e.data === 'tick') {
+          void pollOnce()
+        }
+      }
+      worker.postMessage('start')
+    } catch {
+      // Fallback a setInterval si Web Worker no está disponible
+    }
 
-  const activeOrder = orders[0] || null
+    const fallbackInterval = worker ? null : window.setInterval(() => void pollOnce(), 4000)
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void pollOnce()
+      }
+    }
+    window.addEventListener('focus', handleVisibilityOrFocus)
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+
+    return () => {
+      if (worker) {
+        worker.postMessage('stop')
+        worker.terminate()
+      }
+      if (fallbackInterval) {
+        window.clearInterval(fallbackInterval)
+      }
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+    }
+  }, [lookupData, isOrderFinalized, loadOrderBySession, validateTokenAndLoadOrders, loadOrders])
 
   const [needSoundFallback, setNeedSoundFallback] = useState(false)
   const audioUnlockedRef = useRef(false)
@@ -429,7 +546,9 @@ function SeguimientoPedidoGuestContent() {
         {searched && activeOrder && (
           <div className='space-y-4'>
             <h2 className='text-xl font-semibold'>Seguimiento en vivo</h2>
-            <p className='text-sm text-gray-600'>Actualización automática cada 15 segundos</p>
+            <p className='text-sm text-gray-600'>
+              {isOrderFinalized ? 'Pedido finalizado' : 'Actualización automática en tiempo real'}
+            </p>
 
             <Card key={activeOrder.id} className='hover:shadow-lg transition-shadow border-pink-200'>
                 <CardContent className='pt-6'>
@@ -493,7 +612,20 @@ function SeguimientoPedidoGuestContent() {
                             </div>
 
                           {/* Mensaje final de éxito animado */}
-                          {((activeOrder.tipoEntrega === 'Retiro' && activeOrder.estado === 'Pedido Listo') || 
+                          {activeOrderNormalizedStatus === 'entregado' ? (
+                            <div className='mt-8 p-6 bg-green-50 rounded-2xl border-2 border-green-300 text-center animate-in fade-in slide-in-from-bottom-4 duration-700'>
+                              <div className='text-5xl mb-3'>🎉</div>
+                              <h3 className='text-xl font-bold text-green-800 mb-2'>¡Pedido Entregado!</h3>
+                              <p className='text-base text-green-700 font-medium mb-4'>
+                                Gracias por tu compra en Pizzería Palermo. ¡Que lo disfrutes!
+                              </p>
+                              <Link href='/'>
+                                <Button className='bg-pink-600 hover:bg-pink-700 text-white'>
+                                  Volver al inicio
+                                </Button>
+                              </Link>
+                            </div>
+                          ) : ((activeOrder.tipoEntrega === 'Retiro' && activeOrder.estado === 'Pedido Listo') || 
                             (activeOrder.tipoEntrega === 'Delivery' && activeOrder.estado === 'En camino')) && (
                             <div className='mt-8 p-6 bg-green-50 rounded-2xl border-2 border-green-200 text-center animate-in fade-in slide-in-from-bottom-4 duration-700'>
                               <div className='text-6xl mb-4 animate-bounce'>👍🏻</div>

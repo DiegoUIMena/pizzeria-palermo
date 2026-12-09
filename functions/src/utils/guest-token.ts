@@ -59,7 +59,9 @@ export function validateGuestTrackingToken(token: string): {
       .digest('hex')
 
     // Comparación segura contra timing attacks
-    if (signature !== expectedSignature) {
+    const sigBuf = Buffer.from(signature, 'utf-8')
+    const expectedBuf = Buffer.from(expectedSignature, 'utf-8')
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
       return { valid: false, error: 'Firma inválida' }
     }
 

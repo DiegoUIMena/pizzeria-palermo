@@ -71,7 +71,7 @@ const CartContext = createContext<{
   removeItem: (id: string) => void
   clearCart: () => void
   getTotal: () => number
-  createOrder: (orderData: CreateOrderData) => Promise<{id: string, orderNumber: number, success: boolean, error?: string, validationDetails?: any, guestAccessToken?: string, guestTokenExpiresAt?: string}>
+  createOrder: (orderData: CreateOrderData) => Promise<{id: string, orderNumber: number, success: boolean, error?: string, validationDetails?: any, guestAccessToken?: string, guestTokenExpiresAt?: string, guestTrackingToken?: string, guestTrackingTokenExpiresAt?: string}>
 } | null>(null)
 
 // Tipo para los datos necesarios para crear un pedido
@@ -311,7 +311,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return state.items.reduce((total, item) => total + item.price * item.quantity, 0)
   }
 
-  const createOrder = async (orderData: CreateOrderData): Promise<{id: string, orderNumber: number, success: boolean, error?: string, validationDetails?: any, guestAccessToken?: string, guestTokenExpiresAt?: string}> => {
+  const createOrder = async (orderData: CreateOrderData): Promise<{id: string, orderNumber: number, success: boolean, error?: string, validationDetails?: any, guestAccessToken?: string, guestTokenExpiresAt?: string, guestTrackingToken?: string, guestTrackingTokenExpiresAt?: string}> => {
     try {
       // Convertir CartItem[] a OrderItem[]
       const orderItems: any[] = state.items.map(item => ({
@@ -368,7 +368,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       
       const functionResponse = await createOrderFunction(payloadToSend)
 
-      const result = functionResponse.data as {id: string, orderNumber: number, success: boolean, error?: string, validationDetails?: any, details?: any, guestAccessToken?: string, guestTokenExpiresAt?: string}
+      const result = functionResponse.data as {id: string, orderNumber: number, success: boolean, error?: string, validationDetails?: any, details?: any, guestAccessToken?: string, guestTokenExpiresAt?: string, guestTrackingToken?: string, guestTrackingTokenExpiresAt?: string}
 
       // Limpiar el carrito solo si el pedido fue exitoso y NO es Mercado Pago
       // (En Mercado Pago Checkout Bricks se limpia recién cuando el pago es aprobado)

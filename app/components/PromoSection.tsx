@@ -1037,11 +1037,11 @@ export default function PromoSection() {
                             {finalDisabled ? (
                               <div className="text-sm text-gray-500 font-semibold">No disponible</div>
                             ) : (
-                              <div className="inline-flex items-center bg-pink-600 text-white rounded-full shadow-md hover:shadow-lg transition-all h-10 p-1 gap-0.5">
+                              <div className="inline-flex items-center bg-pink-600 text-white rounded-full overflow-hidden shadow-md hover:shadow-lg transition-all h-10 p-1 gap-0.5">
                                 <button
                                   type="button"
                                   onClick={() => handleAddToCart(item)}
-                                  className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-pink-700 active:scale-90 transition-all focus:outline-none"
+                                  className="w-8 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center hover:bg-pink-700 active:bg-pink-700 active:scale-90 transition-all focus:outline-none"
                                   title="Sumar unidad"
                                   aria-label="Sumar unidad"
                                 >
@@ -1050,7 +1050,7 @@ export default function PromoSection() {
                                 <button
                                   type="button"
                                   onClick={() => handleCenterCartClick(item)}
-                                  className="px-2.5 h-8 rounded-full flex items-center justify-center gap-1.5 hover:bg-pink-700 active:scale-95 transition-all border-x border-pink-500/60 focus:outline-none"
+                                  className="px-2.5 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center gap-1.5 hover:bg-pink-700 active:bg-pink-700 active:scale-95 transition-all border-x border-pink-500/60 focus:outline-none"
                                   title="Ver carrito y continuar al pago"
                                   aria-label="Ver carrito y continuar al pago"
                                 >
@@ -1066,7 +1066,7 @@ export default function PromoSection() {
                                   type="button"
                                   onClick={() => handleDecrementFromCart(item)}
                                   disabled={getQuantityForItem(item) === 0}
-                                  className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-pink-700 active:scale-90 transition-all disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100 focus:outline-none"
+                                  className="w-8 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center hover:bg-pink-700 active:bg-pink-700 active:scale-90 transition-all disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100 focus:outline-none"
                                   title="Restar unidad"
                                   aria-label="Restar unidad"
                                 >
@@ -1079,11 +1079,11 @@ export default function PromoSection() {
                           finalDisabled ? (
                             <div className="text-sm text-gray-500 font-semibold ml-auto">No disponible</div>
                           ) : (
-                            <div className="inline-flex items-center bg-pink-600 text-white rounded-full shadow-md hover:shadow-lg transition-all ml-auto h-10 p-1 gap-0.5">
+                            <div className="inline-flex items-center bg-pink-600 text-white rounded-full overflow-hidden shadow-md hover:shadow-lg transition-all ml-auto h-10 p-1 gap-0.5">
                               <button
                                 type="button"
                                 onClick={() => handleAddToCart(item)}
-                                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-pink-700 active:scale-90 transition-all focus:outline-none"
+                                className="w-8 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center hover:bg-pink-700 active:bg-pink-700 active:scale-90 transition-all focus:outline-none"
                                 title="Sumar unidad"
                                 aria-label="Sumar unidad"
                               >
@@ -1092,7 +1092,7 @@ export default function PromoSection() {
                               <button
                                 type="button"
                                 onClick={() => handleCenterCartClick(item)}
-                                className="px-2.5 h-8 rounded-full flex items-center justify-center gap-1.5 hover:bg-pink-700 active:scale-95 transition-all border-x border-pink-500/60 focus:outline-none"
+                                className="px-2.5 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center gap-1.5 hover:bg-pink-700 active:bg-pink-700 active:scale-95 transition-all border-x border-pink-500/60 focus:outline-none"
                                 title="Ver carrito y continuar al pago"
                                 aria-label="Ver carrito y continuar al pago"
                               >
@@ -1108,7 +1108,7 @@ export default function PromoSection() {
                                 type="button"
                                 onClick={() => handleDecrementFromCart(item)}
                                 disabled={getQuantityForItem(item) === 0}
-                                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-pink-700 active:scale-90 transition-all disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100 focus:outline-none"
+                                className="w-8 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center hover:bg-pink-700 active:bg-pink-700 active:scale-90 transition-all disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100 focus:outline-none"
                                 title="Restar unidad"
                                 aria-label="Restar unidad"
                               >

@@ -50,6 +50,7 @@ function KhipuReturnContent() {
           localStorage.removeItem("pendingPaymentProvider")
           localStorage.removeItem("pendingPaymentId")
           localStorage.removeItem("guestTrackingData")
+          sessionStorage.removeItem("guestOrderSession")
           setTimeout(() => {
             router.push("/")
           }, 2000)

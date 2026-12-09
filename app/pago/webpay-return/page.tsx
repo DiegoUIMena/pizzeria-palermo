@@ -50,6 +50,7 @@ function WebpayReturnContent() {
           localStorage.removeItem("pendingOrderId")
           localStorage.removeItem("pendingOrderNumber")
           localStorage.removeItem("guestTrackingData")
+          sessionStorage.removeItem("guestOrderSession")
           setError("El pago ha sido cancelado. Tu pedido no fue procesado.")
           setLoading(false)
           return

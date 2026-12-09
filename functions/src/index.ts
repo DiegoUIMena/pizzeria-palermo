@@ -67,6 +67,7 @@ import {
 
 
 const GUEST_WEBPAY_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutos para validar vouchers
+const GUEST_TRACKING_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas para seguimiento de pedido invitado
 const GUEST_WEBPAY_MAX_INIT_ATTEMPTS = 3;
 const ACTIVE_GUEST_TRACKING_STATUSES = new Set([
   "Pago Pendiente",
@@ -91,6 +92,11 @@ const RATE_LIMIT_CONFIG = {
     windowMs: 10 * 60 * 1000,
     maxRequests: 10,
     blockMs: 15 * 60 * 1000,
+  },
+  getGuestOrderTracking: {
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 120,
+    blockMs: 10 * 60 * 1000,
   },
 } as const;
 
@@ -421,6 +427,9 @@ export const createOrder = onCall(async (request) => {
   const guestAccessToken = isGuestOrder ? crypto.randomBytes(32).toString("hex") : undefined;
   const guestAccessTokenHash = guestAccessToken ? hashGuestAccessToken(guestAccessToken) : undefined;
   const guestTokenExpiresAt = guestAccessToken ? new Date(Date.now() + GUEST_WEBPAY_TOKEN_TTL_MS).toISOString() : undefined;
+  const guestTrackingToken = isGuestOrder ? crypto.randomBytes(32).toString("hex") : undefined;
+  const guestTrackingTokenHash = guestTrackingToken ? hashGuestAccessToken(guestTrackingToken) : undefined;
+  const guestTrackingTokenExpiresAt = guestTrackingToken ? new Date(Date.now() + GUEST_TRACKING_TOKEN_TTL_MS).toISOString() : undefined;
 
   // 1. Verificar autenticación o flujo de invitado explícito
   if (!request.auth && !isGuestOrder) {
@@ -680,6 +689,8 @@ export const createOrder = onCall(async (request) => {
             webpayTokenExpiresAt: guestTokenExpiresAt,
             webpayInitAttempts: 0,
             webpayTokenCreatedAt: now.toISOString(),
+            trackingTokenHash: guestTrackingTokenHash,
+            trackingTokenExpiresAt: guestTrackingTokenExpiresAt,
           }
         }),
         orderNumber,
@@ -737,6 +748,8 @@ export const createOrder = onCall(async (request) => {
         total: finalTotal,
         guestAccessToken,
         guestTokenExpiresAt,
+        guestTrackingToken,
+        guestTrackingTokenExpiresAt,
       };
     });
 
@@ -750,6 +763,8 @@ export const createOrder = onCall(async (request) => {
       total: result.total,
       guestAccessToken: result.guestAccessToken,
       guestTokenExpiresAt: result.guestTokenExpiresAt,
+      guestTrackingToken: result.guestTrackingToken,
+      guestTrackingTokenExpiresAt: result.guestTrackingTokenExpiresAt,
     };
   } catch (error) {
     logger.error("Error creating order:", error);
@@ -1731,8 +1746,87 @@ export const cleanupRateLimits = onSchedule({
 // FUNCTION 6C: Seguimiento de pedidos para invitados
 // ==================================================
 export const getGuestOrderTracking = onCall(async (request) => {
-  const {token, email, phone} = request.data || {};
+  const {orderId, accessToken, includeCompleted, token, email, phone} = request.data || {};
+  const db = admin.firestore();
 
+  const formatGuestOrder = (order: any) => ({
+    id: order.id,
+    orderNumber: order.orderNumber || 0,
+    total: Number(order.total || 0),
+    estado: order.estado || "Pendiente",
+    tipoEntrega: order.tipoEntrega || "Retiro",
+    paymentStatus: order.paymentStatus || "pending",
+    metodoPago: order.metodoPago || "No especificado",
+    cliente: {
+      nombre: order?.cliente?.nombre || "",
+      email: order?.cliente?.email || "",
+      telefono: order?.cliente?.telefono || "",
+    },
+    createdAt: order?.timestamps?.created || null,
+    confirmedAt: order?.webpay?.confirmedAt || null,
+    inventoryStatus: order?.inventoryStatus || null,
+  });
+
+  // MODO 1 (PRINCIPAL Y AISLADO): Seguimiento por orderId + accessToken criptográfico único del pedido
+  // No requiere transacción de rate limit en cada tick porque el token tiene 256 bits de entropía
+  // y evita contención en Firestore cuando múltiples clientes consultan desde la misma IP/red.
+  if (orderId && accessToken) {
+    if (typeof orderId !== "string" || typeof accessToken !== "string") {
+      throw new HttpsError("invalid-argument", "Identificador o token de seguimiento inválido");
+    }
+
+    const cleanOrderId = orderId.trim();
+    const cleanAccessToken = accessToken.trim();
+    if (!cleanOrderId || cleanAccessToken.length < 32) {
+      throw new HttpsError("permission-denied", "Credenciales de seguimiento inválidas");
+    }
+
+    const orderSnap = await db.collection("orders").doc(cleanOrderId).get();
+    if (!orderSnap.exists) {
+      throw new HttpsError("not-found", "Pedido no encontrado");
+    }
+
+    const orderData = {id: orderSnap.id, ...orderSnap.data()} as any;
+    if (orderData.customerType !== "guest") {
+      throw new HttpsError("permission-denied", "Este pedido no corresponde a una sesión de invitado");
+    }
+
+    const storedHash = orderData?.guestCheckout?.trackingTokenHash;
+    const expiresAtStr = orderData?.guestCheckout?.trackingTokenExpiresAt;
+    if (!storedHash || typeof storedHash !== "string") {
+      throw new HttpsError("permission-denied", "Token de seguimiento no disponible para este pedido");
+    }
+
+    if (expiresAtStr) {
+      const expiresAtMs = Date.parse(String(expiresAtStr));
+      if (!Number.isNaN(expiresAtMs) && Date.now() > expiresAtMs) {
+        throw new HttpsError("permission-denied", "El enlace de seguimiento ha expirado");
+      }
+    }
+
+    const receivedHash = hashGuestAccessToken(cleanAccessToken);
+    const storedBuf = Buffer.from(storedHash, "hex");
+    const receivedBuf = Buffer.from(receivedHash, "hex");
+    if (storedBuf.length !== receivedBuf.length || !crypto.timingSafeEqual(storedBuf, receivedBuf)) {
+      throw new HttpsError("permission-denied", "Token de seguimiento inválido");
+    }
+
+    const isActive = ACTIVE_GUEST_TRACKING_STATUSES.has(String(orderData?.estado || ""));
+    if (!isActive && !includeCompleted) {
+      return {
+        success: true,
+        orders: [],
+      };
+    }
+
+    return {
+      success: true,
+      orders: [formatGuestOrder(orderData)],
+    };
+  }
+
+  // MODO 2 (MANUAL / LEGADO): Búsqueda por token HMAC o correo + teléfono (protegido con rate limit)
+  await enforceIpRateLimit(request, "getGuestOrderTracking");
   let lookupEmail = String(email || "").trim().toLowerCase();
   let lookupPhone = normalizePhoneForLookup(phone);
 
@@ -1761,7 +1855,6 @@ export const getGuestOrderTracking = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "Teléfono inválido");
   }
 
-  const db = admin.firestore();
   const ordersSnapshot = await db
     .collection("orders")
     .where("customerType", "==", "guest")
@@ -1778,23 +1871,7 @@ export const getGuestOrderTracking = onCall(async (request) => {
       const bTime = Date.parse(String(b?.timestamps?.created || "")) || 0;
       return bTime - aTime;
     })
-    .map((order) => ({
-      id: order.id,
-      orderNumber: order.orderNumber || 0,
-      total: Number(order.total || 0),
-      estado: order.estado || "Pendiente",
-      tipoEntrega: order.tipoEntrega || "Retiro",
-      paymentStatus: order.paymentStatus || "pending",
-      metodoPago: order.metodoPago || "No especificado",
-      cliente: {
-        nombre: order?.cliente?.nombre || "",
-        email: order?.cliente?.email || "",
-        telefono: order?.cliente?.telefono || "",
-      },
-      createdAt: order?.timestamps?.created || null,
-      confirmedAt: order?.webpay?.confirmedAt || null,
-      inventoryStatus: order?.inventoryStatus || null,
-    }));
+    .map(formatGuestOrder);
 
   return {
     success: true,

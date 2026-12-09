@@ -8,11 +8,17 @@ import { httpsCallable } from "firebase/functions"
 import { collection, query, where, onSnapshot } from "firebase/firestore"
 import { MapPin, Package, CheckCircle, Clock } from "lucide-react"
 import { useAuth } from "../context/AuthContext"
+import {
+  getGuestOrderSession,
+  clearGuestOrderSession,
+  buildGuestTrackingUrl,
+  type GuestOrderSession,
+} from "@/lib/guest-tracking-storage"
 
 export default function FloatingOrderTracker() {
   const { user, isAuthenticated } = useAuth()
   const pathname = usePathname()
-  const [trackingData, setTrackingData] = useState<{email: string; phone: string} | null>(null)
+  const [trackingSession, setTrackingSession] = useState<GuestOrderSession | null>(null)
   const [activeOrder, setActiveOrder] = useState<any>(null)
   const [playedSound, setPlayedSound] = useState<Set<string>>(new Set())
   const [isRegisteredTracking, setIsRegisteredTracking] = useState(false)
@@ -52,59 +58,67 @@ export default function FloatingOrderTracker() {
 
   useEffect(() => {
     if (isAuthenticated || isAdminRoute) {
-      setTrackingData(null)
+      setTrackingSession(null)
       return
     }
 
-    const checkStorage = () => {
-      const stored = localStorage.getItem('guestTrackingData')
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored)
-          if (parsed?.email && parsed?.phone) {
-            setTrackingData(parsed)
-          }
-        } catch (e) { }
-      } else {
-        setTrackingData(null)
+    const checkSession = () => {
+      const session = getGuestOrderSession()
+      if (!session) {
+        setTrackingSession(null)
+        setActiveOrder(null)
+        return
       }
+      setTrackingSession((prev) => {
+        if (prev && prev.orderId === session.orderId && prev.accessToken === session.accessToken) {
+          return prev
+        }
+        return session
+      })
     }
 
-    checkStorage()
-    window.addEventListener('storage', checkStorage)
-    window.addEventListener('guestOrderCreated', checkStorage)
-
-    // Backup en caso de que se nos escape el evento de localStorage
-    const interval = setInterval(checkStorage, 5000)
+    checkSession()
+    // Solo escuchar eventos locales de esta misma pestaña (nunca 'storage' de otras pestañas/ventanas)
+    window.addEventListener('guestOrderCreated', checkSession)
+    window.addEventListener('guestOrderCleared', checkSession)
 
     return () => {
-      window.removeEventListener('storage', checkStorage)
-      window.removeEventListener('guestOrderCreated', checkStorage)
-      clearInterval(interval)
+      window.removeEventListener('guestOrderCreated', checkSession)
+      window.removeEventListener('guestOrderCleared', checkSession)
     }
   }, [isAuthenticated, isAdminRoute])
 
   useEffect(() => {
-    if (!trackingData || isAuthenticated || isAdminRoute) return
+    if (isAuthenticated || isAdminRoute) return
+    if (!trackingSession) {
+      setActiveOrder(null)
+      return
+    }
 
     const fetchStatus = async () => {
       try {
         const getGuestOrderTracking = httpsCallable(functions, 'getGuestOrderTracking')
         const response = await getGuestOrderTracking({
-          email: trackingData.email,
-          phone: trackingData.phone,
+          orderId: trackingSession.orderId,
+          accessToken: trackingSession.accessToken,
         })
         const data = response.data as any
         const orders = Array.isArray(data?.orders) ? data.orders : []
         if (orders.length > 0) {
-          // El backend ya filtra y ordena, por lo que el primer elemento es el más reciente
           setActiveOrder(orders[0])
           setIsRegisteredTracking(false)
         } else {
-          // Si la orden ya no está activa (Entregada/Cancelada), se oculta el tracker
+          // Si la orden ya no está activa (Entregada/Cancelada), se oculta el tracker y limpia la sesión
           setActiveOrder(null)
+          clearGuestOrderSession()
         }
-      } catch (err) {
+      } catch (err: any) {
+        const code = String(err?.code || '')
+        if (code.includes('permission-denied') || code.includes('not-found')) {
+          setActiveOrder(null)
+          clearGuestOrderSession()
+          return
+        }
         console.error("Error fetching guest order tracking", err)
       }
     }
@@ -123,7 +137,7 @@ export default function FloatingOrderTracker() {
             if (timer) clearInterval(timer);
             timer = setInterval(() => {
               self.postMessage('tick');
-            }, 15000);
+            }, 5000);
           } else if (e.data === 'stop') {
             if (timer) clearInterval(timer);
           }
@@ -141,7 +155,7 @@ export default function FloatingOrderTracker() {
       console.warn("No se pudo iniciar el Web Worker de tracking, usando fallback:", e)
     }
 
-    const fallbackInterval = worker ? null : setInterval(fetchStatus, 15000)
+    const fallbackInterval = worker ? null : setInterval(fetchStatus, 5000)
 
     return () => {
       if (worker) {
@@ -152,7 +166,7 @@ export default function FloatingOrderTracker() {
         clearInterval(fallbackInterval)
       }
     }
-  }, [trackingData, isAuthenticated, isAdminRoute])
+  }, [trackingSession, isAuthenticated, isAdminRoute])
 
   useEffect(() => {
     if (!isAuthenticated || !user?.id || isAdminRoute) return
@@ -263,6 +277,7 @@ export default function FloatingOrderTracker() {
   const isTrackingRoute = pathname?.startsWith('/seguimiento')
 
   if (isAdminRoute || isPaymentProcessingRoute || isTrackingRoute || !activeOrder) return null
+  if (!isRegisteredTracking && !trackingSession) return null
 
 
   const isReady = (activeOrder.tipoEntrega === 'Retiro' && activeOrder.estado === 'Pedido Listo') || 
@@ -281,8 +296,8 @@ export default function FloatingOrderTracker() {
   }
 
   const getTrackingLink = () => {
-    if (isRegisteredTracking || !trackingData) return `/seguimiento?id=${activeOrder.id}`
-    return `/seguimiento-pedido/guest?email=${encodeURIComponent(trackingData.email)}&phone=${encodeURIComponent(trackingData.phone)}`
+    if (isRegisteredTracking || !trackingSession) return `/seguimiento?id=${activeOrder.id}`
+    return buildGuestTrackingUrl(trackingSession.orderId, trackingSession.accessToken)
   }
 
   return (

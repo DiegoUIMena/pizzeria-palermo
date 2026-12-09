@@ -28,6 +28,7 @@ import { collection, getDocs, query, where, doc, updateDoc, serverTimestamp } fr
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig"
 import { subscribeAgregadosConfig, type BebidasDisponiblesConfig, type SalsasDisponiblesConfig } from "@/lib/agregados-config"
+import { saveGuestOrderSession, buildGuestTrackingUrl } from "@/lib/guest-tracking-storage"
 
 interface CartProps {
   onClose?: () => void
@@ -54,9 +55,21 @@ const Cart = ({ onClose }: CartProps) => {
 
   const { isAuthenticated, user, updateUser } = useAuth()
   const [guestName, setGuestName] = useState("")
-  const [guestPhone, setGuestPhone] = useState("")
+  const [guestPhone, setGuestPhone] = useState("") // 8 dígitos después del +56 9
   const [guestEmail, setGuestEmail] = useState("")
   const [guestFormError, setGuestFormError] = useState("")
+
+  const handleGuestPhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let digits = e.target.value.replace(/\D/g, "")
+    // Si el usuario pega el número completo con +569 o 569, removemos el prefijo automáticamente
+    if (digits.startsWith("569") && digits.length > 8) {
+      digits = digits.slice(3)
+    } else if (digits.startsWith("9") && digits.length === 9) {
+      digits = digits.slice(1)
+    }
+    setGuestPhone(digits.slice(0, 8))
+    if (guestFormError) setGuestFormError("")
+  }
   const { isOpen, config } = useBusinessHours()
 
   // Estados para la solicitud automática de teléfono en confirmación
@@ -70,6 +83,7 @@ const Cart = ({ onClose }: CartProps) => {
     orderNumber: number
     amount: number
     guestAccessToken?: string
+    guestTrackingToken?: string
   } | null>(null)
   const [mpPaymentError, setMpPaymentError] = useState<string | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
@@ -521,14 +535,14 @@ const Cart = ({ onClose }: CartProps) => {
 
     if (!isAuthenticated) {
       const hasGuestName = guestName.trim().length >= 2
-      const hasGuestPhone = guestPhone.trim().length >= 8
+      const hasGuestPhone = guestPhone.trim().length === 8
       const hasValidGuestEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim())
 
       if (!hasGuestName || !hasGuestPhone || !hasValidGuestEmail) return true
     }
 
-    // Si es pago en efectivo, validar que el monto sea correcto (solo si total es mayor a $0)
-    if (paymentMethod === "efectivo" && totalFinal > 0) {
+    // Si es delivery con pago en efectivo, validar que el monto sea correcto (solo si total es mayor a $0)
+    if (isDelivery && paymentMethod === "efectivo" && totalFinal > 0) {
       if (!cashAmount || cashAmount.trim() === "") return true
       if (cashAmountError !== "") return true
 
@@ -657,8 +671,8 @@ const Cart = ({ onClose }: CartProps) => {
       return false
     }
 
-    if (trimmedPhone.length < 8) {
-      setGuestFormError("Ingresa un teléfono válido para coordinar tu pedido")
+    if (trimmedPhone.length !== 8) {
+      setGuestFormError("Ingresa los 8 dígitos de tu celular después del +56 9")
       return false
     }
 
@@ -1007,8 +1021,8 @@ const Cart = ({ onClose }: CartProps) => {
       return
     }
 
-    // Validar pago en efectivo si es el método seleccionado y el total es mayor a $0
-    if (paymentMethod === "efectivo" && totalFinal > 0) {
+    // Validar monto en efectivo solo cuando es Delivery y el total es mayor a $0 (en Retiro se paga directamente en local)
+    if (isDelivery && paymentMethod === "efectivo" && totalFinal > 0) {
       if (!cashAmount || cashAmount.trim() === "") {
         setCashAmountError("Por favor ingresa el monto con el que vas a pagar")
         return
@@ -1094,7 +1108,7 @@ const Cart = ({ onClose }: CartProps) => {
       const customerType = hasAuthenticatedUser ? "registered" : "guest"
       const guestCliente = {
         nombre: guestName.trim(),
-        telefono: guestPhone.trim(),
+        telefono: `+569${guestPhone.trim()}`,
         email: guestEmail.trim()
       }
       const customerData = hasAuthenticatedUser
@@ -1231,8 +1245,8 @@ const Cart = ({ onClose }: CartProps) => {
 
       const verifiedTotal = Math.max(0, (verifiedCalculation?.total ?? totalFinal) - discountAmount)
 
-      // Solo agregar detalles de pago si es efectivo y el total es mayor a $0
-      if (paymentMethod === "efectivo" && verifiedTotal > 0) {
+      // Solo agregar detalles de pago en efectivo (monto/vuelto) cuando es Delivery y el total es mayor a $0
+      if (isDelivery && paymentMethod === "efectivo" && verifiedTotal > 0) {
         orderData.paymentDetails = {
           cashAmount: parseFloat(cashAmount),
           change: parseFloat(cashAmount) - verifiedTotal
@@ -1339,6 +1353,7 @@ const Cart = ({ onClose }: CartProps) => {
           orderNumber: result.orderNumber,
           amount: totalFinal,
           guestAccessToken: guestToken,
+          guestTrackingToken: !isAuthenticated ? result.guestTrackingToken : undefined,
         })
         setMpPaymentError(null)
         setIsProcessing(false)
@@ -1381,15 +1396,13 @@ const Cart = ({ onClose }: CartProps) => {
             localStorage.setItem('pendingPaymentProvider', 'khipu')
             localStorage.setItem('pendingPaymentId', khipuData.token)
 
-            // Guardar datos de seguimiento de invitado si corresponde
-            if (!isAuthenticated) {
-              localStorage.setItem(
-                "guestTrackingData",
-                JSON.stringify({
-                  email: guestEmail.trim(),
-                  phone: guestPhone.trim(),
-                })
-              )
+            // Guardar sesión aislada de seguimiento de invitado si corresponde
+            if (!isAuthenticated && result.guestTrackingToken) {
+              saveGuestOrderSession({
+                orderId: result.id,
+                orderNumber: result.orderNumber,
+                accessToken: result.guestTrackingToken,
+              })
             }
 
             console.log('🔵 Redireccionando a Khipu...')
@@ -1423,18 +1436,14 @@ const Cart = ({ onClose }: CartProps) => {
       // Usamos el número de pedido real devuelto por Firestore
       setOrderNumber(result.orderNumber)
 
-      if (!hasAuthenticatedUser) {
-        const trackingUrl = `/seguimiento-pedido/guest?email=${encodeURIComponent(customerData.email)}&phone=${encodeURIComponent(customerData.telefono)}`
+      if (!hasAuthenticatedUser && result.guestTrackingToken) {
+        const trackingUrl = buildGuestTrackingUrl(result.id, result.guestTrackingToken)
         setGuestTrackingUrl(trackingUrl)
-        localStorage.setItem(
-          "guestTrackingData",
-          JSON.stringify({
-            email: customerData.email,
-            phone: customerData.telefono,
-          })
-        )
-        // Disparar evento para que el tracker flotante se entere inmediatamente
-        window.dispatchEvent(new Event('guestOrderCreated'))
+        saveGuestOrderSession({
+          orderId: result.id,
+          orderNumber: result.orderNumber,
+          accessToken: result.guestTrackingToken,
+        })
       }
 
       // Guardar el total confirmado antes de cambiar de vista
@@ -1726,9 +1735,9 @@ const Cart = ({ onClose }: CartProps) => {
     return (
       <div className="flex-1 w-full h-full min-h-0 flex flex-col bg-white overflow-y-auto">
         <div className="flex-1 p-6 flex flex-col items-center justify-center text-center">
-          {/* Icono de confirmación grande y animado */}
+          {/* Icono de confirmación estático */}
           <div className="flex justify-center mb-6">
-            <div className="bg-green-100 p-6 rounded-full shadow-lg animate-pulse">
+            <div className="bg-green-100 p-6 rounded-full shadow-lg">
               <CheckCircle className="h-20 w-20 text-green-600" strokeWidth={1.5} />
             </div>
           </div>
@@ -2234,14 +2243,14 @@ const Cart = ({ onClose }: CartProps) => {
             data.status === "pending" ||
             data.status === "action_required")
         ) {
-          if (!isAuthenticated) {
-            localStorage.setItem(
-              "guestTrackingData",
-              JSON.stringify({
-                email: guestEmail.trim(),
-                phone: guestPhone.trim(),
-              })
-            )
+          if (!isAuthenticated && mpPendingOrder.guestTrackingToken) {
+            const trackingUrl = buildGuestTrackingUrl(mpPendingOrder.id, mpPendingOrder.guestTrackingToken)
+            setGuestTrackingUrl(trackingUrl)
+            saveGuestOrderSession({
+              orderId: mpPendingOrder.id,
+              orderNumber: mpPendingOrder.orderNumber,
+              accessToken: mpPendingOrder.guestTrackingToken,
+            })
           }
 
           localStorage.setItem("lastOrderId", mpPendingOrder.id)
@@ -2440,17 +2449,27 @@ const Cart = ({ onClose }: CartProps) => {
                   />
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <Label htmlFor="guestPhone" className="text-sm">Teléfono</Label>
-                  <Input
-                    id="guestPhone"
-                    value={guestPhone}
-                    onChange={(e) => {
-                      setGuestPhone(e.target.value)
-                      if (guestFormError) setGuestFormError("")
-                    }}
-                    placeholder="Ej: +56 9 1234 5678"
-                  />
+                  <div className="flex h-10 w-full rounded-md border border-input bg-white overflow-hidden focus-within:ring-2 focus-within:ring-pink-500 focus-within:border-pink-500 transition-all">
+                    <span className="inline-flex items-center justify-center px-3 bg-gray-100 text-gray-700 font-bold text-sm border-r border-input select-none shrink-0">
+                      +56 9
+                    </span>
+                    <input
+                      id="guestPhone"
+                      type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]{8}"
+                      maxLength={8}
+                      placeholder="12345678"
+                      value={guestPhone}
+                      onChange={handleGuestPhoneChange}
+                      className="w-full px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 bg-transparent focus:outline-none"
+                    />
+                  </div>
+                  <p className="text-[11px] text-gray-500 leading-tight">
+                    Celular de 8 dígitos después del +56 9.
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -2591,7 +2610,7 @@ const Cart = ({ onClose }: CartProps) => {
                   </div>
                 )}
 
-                {paymentMethod === "efectivo" && (
+                {isDelivery && paymentMethod === "efectivo" && (
                   <div className="p-3 bg-gray-50 rounded-lg border border-gray-200 mt-3">
                     <h3 className="font-medium text-gray-800 mb-2 text-sm">¿Con cuánto vas a pagar?</h3>
                     <div className="space-y-2">
