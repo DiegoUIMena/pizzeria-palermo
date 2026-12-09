@@ -11,7 +11,12 @@ import { useCart } from "../context/CartContext"
 import { useFirestorePizzaConfig } from "../../hooks/useFirestorePizzaConfig"
 import { isItemAvailable } from '../../lib/recipes'
 import { db } from "@/lib/firebase"
-import { collection, onSnapshot, doc } from "firebase/firestore"
+import { collection, doc, getDoc, getDocs } from "firebase/firestore"
+
+// Caché en memoria (5 minutos) para promos y promos_config: evita abrir listeners onSnapshot
+// permanentes por cada visitante público en colecciones que cambian muy poco.
+const PROMOS_CACHE_TTL_MS = 5 * 60 * 1000
+let cachedPromosState: { promosEnabled: boolean; promos: any[]; fetchedAt: number } | null = null
 import { listenIngredientes } from "@/lib/inventory"
 import { getAgregadosConfig, subscribeAgregadosConfig } from "@/lib/agregados-config"
 import { scrollToSection } from "@/lib/scroll-utils"
@@ -250,16 +255,34 @@ export default function PromoSection() {
   const [agregadosConfig, setAgregadosConfig] = useState<any>(null)
 
   useEffect(() => {
-    const unsubConfig = onSnapshot(doc(db, "settings", "promos_config"), (docSnap) => {
-      if (docSnap.exists()) {
-        setPromosEnabled(docSnap.data().promosEnabled || false)
-      }
-    }, (err) => console.error("Error al cargar promos_config:", err))
+    let isMounted = true
 
-    const unsubPromos = onSnapshot(collection(db, "promos"), (snapshot) => {
-      const fetched = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-      setPromos(fetched)
-    }, (err) => console.error("Error al cargar promos:", err))
+    const loadPromos = async () => {
+      const now = Date.now()
+      if (cachedPromosState && now - cachedPromosState.fetchedAt < PROMOS_CACHE_TTL_MS) {
+        setPromosEnabled(cachedPromosState.promosEnabled)
+        setPromos(cachedPromosState.promos)
+        return
+      }
+
+      try {
+        const [configSnap, promosSnap] = await Promise.all([
+          getDoc(doc(db, "settings", "promos_config")),
+          getDocs(collection(db, "promos")),
+        ])
+        if (!isMounted) return
+
+        const enabled = configSnap.exists() ? Boolean(configSnap.data().promosEnabled) : false
+        const fetchedPromos = promosSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+        cachedPromosState = { promosEnabled: enabled, promos: fetchedPromos, fetchedAt: Date.now() }
+        setPromosEnabled(enabled)
+        setPromos(fetchedPromos)
+      } catch (err) {
+        console.error("Error al cargar promociones:", err)
+      }
+    }
+
+    void loadPromos()
 
     const unsubIng = listenIngredientes((items) => {
       setIngredients(items)
@@ -270,9 +293,8 @@ export default function PromoSection() {
     })
 
     return () => {
+      isMounted = false
       if (typeof unsubAgregados === 'function') unsubAgregados()
-      unsubConfig()
-      unsubPromos()
       unsubIng()
     }
   }, [])
