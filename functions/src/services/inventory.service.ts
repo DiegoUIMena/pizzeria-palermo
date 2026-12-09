@@ -97,7 +97,11 @@ function detectSalsaKey(value: string): SalsaKey | null {
   if (normalized.includes("pesto")) {
     return "pesto";
   }
-  if (normalized.includes("bbq") || normalized.includes("barbecue")) {
+  if (
+    normalized.includes("bbq") ||
+    normalized.includes("barbecue") ||
+    normalized.includes("barbacoa")
+  ) {
     return "bbq";
   }
   if (normalized.includes("ajo")) {
