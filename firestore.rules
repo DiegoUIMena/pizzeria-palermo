@@ -222,15 +222,12 @@ service cloud.firestore {
         allow write: if isAdmin();
       }
       
-      // Sesiones de chat (cada usuario tiene su propia sesión)
+      // Sesiones de chat (solo lectura puntual por ID desde cliente; escritura exclusiva vía Cloud Functions Admin SDK)
       match /chat_sessions/{sessionId} {
-        // Usuarios autenticados pueden leer/escribir sus propias sesiones
-        // Las Cloud Functions usan privilegios admin para crear/actualizar
-        allow get: if true; // Necesario para que el widget funcione sin login
-        allow list: if isAdmin(); // Solo admin puede listar todas las sesiones
-        allow create: if true; // Las Cloud Functions crean las sesiones
-        allow update: if true; // Las Cloud Functions actualizan las sesiones
-        allow delete: if isAdmin(); // Solo admin puede eliminar sesiones
+        allow get: if true;
+        allow list: if isAdmin();
+        allow create, update: if false;
+        allow delete: if isAdmin();
       }
       
       // Logs de conversaciones

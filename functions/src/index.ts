@@ -854,6 +854,18 @@ export const updateOrderStatus = onCall(async (request) => {
     }
 
     const orderData = orderDoc.data();
+    const currentStatus = String(orderData?.estado || "");
+
+    // Evitar reabrir pedidos ya finalizados (previene inconsistencias de inventario/puntos)
+    if (
+      (currentStatus === "Entregado" || currentStatus === "Cancelado") &&
+      newStatus !== currentStatus
+    ) {
+      throw new HttpsError(
+        "failed-precondition",
+        `No se puede cambiar un pedido en estado final "${currentStatus}" a "${newStatus}"`
+      );
+    }
 
     // 4. Actualizar estado
     const now = new Date();
@@ -1879,13 +1891,36 @@ export const getGuestOrderTracking = onCall(async (request) => {
   };
 });
 
+async function getUserRole(uid: string): Promise<string | null> {
+  const userSnap = await admin.firestore().collection("users").doc(uid).get();
+  return userSnap.exists ? String(userSnap.data()?.role || "") : null;
+}
+
+async function assertAdminOrStaffRole(uid: string): Promise<void> {
+  const role = await getUserRole(uid);
+  if (role !== "admin" && role !== "staff") {
+    throw new HttpsError("permission-denied", "Acceso restringido a administradores o personal autorizado");
+  }
+}
+
+async function assertAdminRole(uid: string): Promise<void> {
+  const role = await getUserRole(uid);
+  if (role !== "admin") {
+    throw new HttpsError("permission-denied", "Acceso restringido a administradores");
+  }
+}
+
 // ==================================================
 // FUNCTION 7: Enviar Email de Bienvenida
 // ==================================================
 export const sendWelcomeEmailToUser = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Usuario no autenticado");
+  }
+
   const {email, name, password} = request.data;
 
-  logger.info("sendWelcomeEmailToUser called", {email, name});
+  logger.info("sendWelcomeEmailToUser called", {email, name, uid: request.auth.uid});
 
   // Validar datos de entrada
   if (!email || !name || !password) {
@@ -1899,6 +1934,12 @@ export const sendWelcomeEmailToUser = onCall(async (request) => {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!emailRegex.test(email)) {
     throw new HttpsError("invalid-argument", "Email inválido");
+  }
+
+  // Solo el propio usuario registrado o un administrador puede disparar este correo
+  const authEmail = String(request.auth.token?.email || "").trim().toLowerCase();
+  if (authEmail !== String(email).trim().toLowerCase()) {
+    await assertAdminRole(request.auth.uid);
   }
 
   try {
@@ -1930,9 +1971,13 @@ export const sendWelcomeEmailToUser = onCall(async (request) => {
 // FUNCTION 8: Enviar WhatsApp de Bienvenida
 // ==================================================
 export const sendWelcomeWhatsAppToUser = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Usuario no autenticado");
+  }
+
   const {phone, name, email, password} = request.data;
 
-  logger.info("sendWelcomeWhatsAppToUser called", {phone, name, email});
+  logger.info("sendWelcomeWhatsAppToUser called", {phone, name, email, uid: request.auth.uid});
 
   // Validar datos de entrada
   if (!phone || !name || !email || !password) {
@@ -1948,6 +1993,12 @@ export const sendWelcomeWhatsAppToUser = onCall(async (request) => {
       "invalid-argument",
       "Número de teléfono inválido. Debe incluir código de país (+56)"
     );
+  }
+
+  // Solo el propio usuario registrado o un administrador puede disparar este mensaje
+  const authEmail = String(request.auth.token?.email || "").trim().toLowerCase();
+  if (authEmail !== String(email).trim().toLowerCase()) {
+    await assertAdminRole(request.auth.uid);
   }
 
   try {
@@ -1979,6 +2030,11 @@ export const sendWelcomeWhatsAppToUser = onCall(async (request) => {
 // FUNCTION 9: Enviar datos de delivery al repartidor por WhatsApp
 // ==================================================
 export const sendDeliveryDataWhatsApp = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Usuario no autenticado");
+  }
+  await assertAdminOrStaffRole(request.auth.uid);
+
   const {phone, message} = request.data;
 
   logger.info("sendDeliveryDataWhatsApp called", {
@@ -2180,6 +2236,7 @@ export const chatbotGetUnansweredQuestions = onCall(async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Usuario no autenticado');
   }
+  await assertAdminRole(request.auth.uid);
 
   const { tenantId, status, limit } = request.data;
   return await unansweredQuestions.handleGetUnansweredQuestions({ tenantId, status, limit });
@@ -2192,6 +2249,7 @@ export const chatbotUpdateQuestionStatus = onCall(async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Usuario no autenticado');
   }
+  await assertAdminRole(request.auth.uid);
 
   const { tenantId, questionId, status } = request.data;
   return await unansweredQuestions.handleUpdateQuestionStatus({ tenantId, questionId, status });
@@ -2204,6 +2262,7 @@ export const chatbotGetUnansweredStats = onCall(async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Usuario no autenticado');
   }
+  await assertAdminRole(request.auth.uid);
 
   const { tenantId } = request.data;
   return await unansweredQuestions.handleGetUnansweredStats({ tenantId });
@@ -2732,6 +2791,32 @@ export const cancelKhipuTransaction = onCall(async (request) => {
       }
 
       const orderData = orderDoc.data();
+
+      // Verificar autorización: el paymentId debe coincidir con el de Khipu o el usuario autenticado debe ser dueño del pedido
+      const expectedPaymentId =
+        orderData?.paymentDetailsData?.providerPaymentId ||
+        orderData?.khipu?.paymentId ||
+        null;
+      const isMatchingPayment =
+        typeof paymentId === "string" &&
+        paymentId.trim().length > 0 &&
+        expectedPaymentId !== null &&
+        String(expectedPaymentId) === paymentId.trim();
+      const isOrderOwner =
+        Boolean(request.auth?.uid) &&
+        orderData?.userId === request.auth?.uid;
+
+      if (!isMatchingPayment && !isOrderOwner) {
+        logger.warn("Intento no autorizado de cancelar pedido Khipu", {
+          orderId,
+          hasPaymentId: Boolean(paymentId),
+          uid: request.auth?.uid || null,
+        });
+        throw new HttpsError(
+          "permission-denied",
+          "No autorizado para cancelar este pedido"
+        );
+      }
 
       // Si el pedido ya está pagado o cancelado, no hacemos nada
       if (orderData?.paymentStatus === "paid" || orderData?.estado === "Cancelado") {

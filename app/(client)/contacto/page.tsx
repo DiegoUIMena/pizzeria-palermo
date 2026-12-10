@@ -195,49 +195,54 @@ export default function ContactPage() {
   }
 
   return (
-    <main className="min-h-screen py-12 px-4 sm:px-6 lg:px-8 bg-transparent antialiased text-gray-800 dark:text-gray-200">
-      <div className="max-w-3xl mx-auto flex flex-col items-center">
-        
-        <Card className="w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm p-6 sm:p-10 md:p-12 text-gray-700 dark:text-gray-300">
-          
-          {/* Título Principal */}
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-900 dark:text-white uppercase mb-4 text-center">
-            Contacto
-          </h1>
-
-          {/* Subtítulo / Banner de Introducción */}
-          <p className="text-gray-500 dark:text-gray-400 text-center mx-auto max-w-2xl text-sm sm:text-base leading-relaxed mb-8 font-semibold">
-            ¿Tienes alguna consulta, sugerencia, reclamo, felicitación o simplemente deseas comunicarte con nosotros? Completa el siguiente formulario y nuestro equipo revisará tu mensaje. Si corresponde, responderemos al correo electrónico indicado.
-          </p>
-
-          <div className="border-b border-gray-100 dark:border-gray-800 pb-4 mb-8 text-xs sm:text-sm text-gray-400 dark:text-gray-500 flex justify-between items-center">
-            <span>Formulario Oficial de Contacto</span>
-            <span>Pizzería Palermo</span>
+    <main className="min-h-screen py-12 sm:py-16 px-4 sm:px-6 lg:px-8 bg-transparent antialiased text-gray-800 dark:text-gray-200">
+      <div className="max-w-4xl mx-auto space-y-10">
+        {/* Hero visual consistente con Preguntas Frecuentes */}
+        <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-pink-600 via-pink-500 to-rose-500 p-8 sm:p-12 text-white shadow-lg">
+          <div className="relative z-10 max-w-2xl space-y-4">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-xs sm:text-sm font-semibold tracking-wide uppercase backdrop-blur-sm">
+              <Mail className="h-4 w-4" />
+              Formulario Oficial
+            </div>
+            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+              Contacto
+            </h1>
+            <p className="text-base sm:text-xl font-light text-pink-50 leading-relaxed">
+              ¿Tienes alguna consulta, sugerencia, reclamo o felicitación? Escríbenos y nuestro equipo responderá a tu correo electrónico.
+            </p>
           </div>
+          <div
+            className="pointer-events-none absolute -right-12 -bottom-12 h-56 w-56 rounded-full bg-white/10 blur-2xl"
+            aria-hidden="true"
+          />
+        </header>
 
+        <Card className="w-full bg-white dark:bg-gray-900 border border-gray-200/90 dark:border-gray-800 rounded-2xl shadow-sm p-6 sm:p-10 md:p-12 text-gray-700 dark:text-gray-300">
           {isSuccess ? (
             /* Pantalla de Éxito */
-            <div className="text-center animate-fade-in">
+            <div className="text-center py-4">
               <div className="flex justify-center mb-6">
-                <CheckCircle2 className="h-16 w-16 text-green-500 animate-bounce" />
+                <div className="bg-green-100 p-5 rounded-full shadow-md">
+                  <CheckCircle2 className="h-14 w-14 text-green-600" />
+                </div>
               </div>
-              <CardTitle className="text-2xl font-bold text-gray-950 dark:text-white mb-4">
+              <CardTitle className="text-2xl sm:text-3xl font-extrabold text-gray-950 dark:text-white mb-4">
                 ¡Mensaje Recibido!
               </CardTitle>
-              <CardDescription className="text-gray-650 dark:text-gray-300 text-base max-w-md mx-auto mb-8 leading-relaxed">
+              <CardDescription className="text-gray-600 dark:text-gray-300 text-base sm:text-lg font-light max-w-md mx-auto mb-8 leading-relaxed">
                 Hemos recibido correctamente tu mensaje. Nuestro equipo lo revisará y, si corresponde, responderá al correo electrónico indicado.
               </CardDescription>
-              <div className="flex justify-center gap-4">
+              <div className="flex flex-wrap justify-center gap-4">
                 <Button
                   onClick={handleReset}
-                  className="bg-pink-600 hover:bg-pink-700 text-white font-semibold px-6 py-2 rounded-xl transition-all"
+                  className="bg-pink-600 hover:bg-pink-700 text-white font-semibold px-7 py-3 rounded-full transition-colors"
                 >
                   Enviar otro mensaje
                 </Button>
                 <Button
                   variant="outline"
                   asChild
-                  className="border-gray-300 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800 rounded-xl"
+                  className="border-gray-300 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800 rounded-full px-7 py-3"
                 >
                   <Link href="/">Volver al Inicio</Link>
                 </Button>

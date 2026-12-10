@@ -2,70 +2,59 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Función auxiliar para verificar si es admin
+    // Función auxiliar estricta: solo administradores con custom claim role == 'admin'
     function isAdmin() {
-      return request.auth != null && 
-             (request.auth.token.role == 'admin' || request.auth.token.email != null);
-    }
-    
-    // Reglas para la carpeta de pizzas
-    match /pizzas/{imageId} {
-      // Permitir lectura pública para las imágenes de pizzas
-      allow read: if true;
-      
-      // Permitir escritura a usuarios autenticados
-      allow write: if request.auth != null;
-    }
-    
-     // Reglas para bebidas
-    match /bebidas/{imageId} {
-      // Permitir lectura pública para que se vean en el menú
-      allow read: if true;
-      allow write: if request.auth != null;
+      return request.auth != null && request.auth.token.role == 'admin';
     }
 
-    // Reglas para acompañamientos 
+    // Validar que el archivo subido sea una imagen válida de hasta 10MB (en delete request.resource es null)
+    function isValidImageUpload() {
+      return request.resource == null || (
+        request.resource.size < 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*')
+      );
+    }
+
+    // Reglas para la carpeta de pizzas
+    match /pizzas/{imageId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidImageUpload();
+    }
+
+    // Reglas para bebidas
+    match /bebidas/{imageId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidImageUpload();
+    }
+
+    // Reglas para acompañamientos
     // Se usa un comodín {folder} porque el caracter 'ñ' da error de sintaxis en la ruta directa
     match /{folder}/{imageId} {
       allow read: if folder == 'acompañamientos';
-      allow write: if folder == 'acompañamientos' && request.auth != null;
+      allow write: if folder == 'acompañamientos' && isAdmin() && isValidImageUpload();
     }
-
 
     // Reglas para banners de cierre
     match /banners-closed/{imageId} {
-      // Permitir lectura pública (para mostrar banner cuando está cerrado)
       allow read: if true;
-      
-      // Permitir escritura a usuarios autenticados (admin o con email verificado)
-      allow write: if request.auth != null;
+      allow write: if isAdmin() && isValidImageUpload();
     }
-    
+
     // Reglas para banners dinámicos
     match /Banners/{imageId} {
-      // Permitir lectura pública (para que se vean en el inicio)
       allow read: if true;
-      
-      // Solo admin puede subir/eliminar imágenes
-      allow write: if isAdmin();
+      allow write: if isAdmin() && isValidImageUpload();
     }
-    
+
     // Reglas para catálogo de Puntos Palermo
     match /puntos_palermo_catalogo/{imageId} {
-      // Permitir lectura pública (para que se vean en el catálogo de canjes)
       allow read: if true;
-      
-      // Solo usuarios autenticados (admin o staff) pueden subir/eliminar imágenes
-      allow write: if request.auth != null;
+      allow write: if isAdmin() && isValidImageUpload();
     }
-    
-    // Otras carpetas (usuarios, pedidos, etc.)
+
+    // Bloquear todo lo demás por defecto (principio de mínimo privilegio)
     match /{allPaths=**} {
-      // Por defecto, solo usuarios autenticados pueden leer
-      allow read: if request.auth != null;
-      
-      // Solo usuarios autenticados pueden escribir
-      allow write: if request.auth != null;
+      allow read, write: if false;
     }
   }
 }
