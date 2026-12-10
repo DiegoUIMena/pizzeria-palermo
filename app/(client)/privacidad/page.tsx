@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { ShieldCheck } from "lucide-react"
 
 export const metadata: Metadata = {
   title: "Política de Privacidad | Palermo Pizzas",
@@ -9,25 +10,34 @@ export const metadata: Metadata = {
 
 export default function PrivacidadPage() {
   return (
-    <main className="min-h-screen py-12 px-4 sm:px-6 lg:px-8 bg-transparent antialiased text-gray-800 dark:text-gray-200">
-      <div className="max-w-4xl mx-auto flex flex-col items-center">
+    <main className="min-h-screen py-12 sm:py-16 px-4 sm:px-6 lg:px-8 bg-transparent antialiased text-gray-800 dark:text-gray-200">
+      <div className="max-w-4xl mx-auto space-y-10">
+        {/* Hero visual consistente */}
+        <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-pink-600 via-pink-500 to-rose-500 p-8 sm:p-12 text-white shadow-lg">
+          <div className="relative z-10 max-w-3xl space-y-4">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-xs sm:text-sm font-semibold tracking-wide uppercase backdrop-blur-sm">
+              <ShieldCheck className="h-4 w-4" />
+              Documento Oficial
+            </div>
+            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+              Política de Privacidad y Protección de Datos
+            </h1>
+            <p className="text-base sm:text-xl font-light text-pink-50 leading-relaxed">
+              Elaboradora de Alimentos Francisco Soto Hevia E.I.R.L., nombre de fantasía Palermo Pizzas.
+            </p>
+          </div>
+          <div
+            className="pointer-events-none absolute -right-12 -bottom-12 h-56 w-56 rounded-full bg-white/10 blur-2xl"
+            aria-hidden="true"
+          />
+        </header>
+
         {/* Contenedor del Documento Legal */}
-        <article className="w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm p-6 sm:p-10 md:p-12 text-gray-700 dark:text-gray-300">
-          
-          {/* Título Principal */}
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white uppercase mb-4 text-center">
-            Política de Privacidad y Protección de Datos Personales
-          </h1>
-
-          {/* Subtítulo Institucional */}
-          <p className="text-gray-500 dark:text-gray-400 text-center mx-auto max-w-2xl text-sm sm:text-base leading-relaxed mb-8 font-semibold">
-            Elaboradora de Alimentos Francisco Soto Hevia E.I.R.L., nombre de fantasía Palermo Pizzas.
-          </p>
-
+        <article className="w-full bg-white dark:bg-gray-900 border border-gray-200/90 dark:border-gray-800 rounded-2xl shadow-sm p-6 sm:p-10 md:p-12 text-gray-700 dark:text-gray-300">
           {/* Fecha de vigencia y procedencia */}
-          <div className="border-b border-gray-100 dark:border-gray-800 pb-4 mb-8 text-xs sm:text-sm text-gray-400 dark:text-gray-500 flex justify-between items-center">
+          <div className="border-b border-gray-100 dark:border-gray-800 pb-4 mb-8 text-xs sm:text-sm text-gray-500 dark:text-gray-400 flex justify-between items-center">
             <span>Última actualización: 5 de agosto de 2026</span>
-            <span>Documento Oficial</span>
+            <span>Palermo Pizzas</span>
           </div>
 
           <div className="space-y-6 text-sm sm:text-base leading-relaxed text-justify">

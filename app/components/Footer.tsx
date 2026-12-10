@@ -163,7 +163,7 @@ export default function Footer({ showDivider = true }: FooterProps) {
                   <Link href="/perfil/puntos" className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200">
                     Unete al programa
                   </Link>
-                  <Link href="/preguntas-frecuentes" className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200">
+                  <Link href="/puntos-palermo/preguntas-frecuentes" className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200">
                     Preguntas frecuentes
                   </Link>
                 </div>
