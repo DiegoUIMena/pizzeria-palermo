@@ -17,8 +17,39 @@ export interface CashStandbyOrder {
   orderNumber: string;
   total: number;
   repartidor?: string;
+  repartidorIniciales?: string;
   cliente?: string;
   pendingAt?: string;
+  orderDate?: string;
+}
+
+function getDriverInitials(name?: string): string {
+  if (!name) return "";
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "";
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return parts
+    .slice(0, 3)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+}
+
+function formatOrderDate(dateStr?: string): string {
+  if (!dateStr) return "";
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return dateStr;
+  return date.toLocaleString("es-CL", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 interface DeliveryCashStandbyDockProps {
@@ -303,16 +334,32 @@ export const DeliveryCashStandbyDock = React.memo(function DeliveryCashStandbyDo
             </DialogTitle>
             <DialogDescription className="text-center text-gray-300 pt-2">
               {selectedOrder && (
-                <span className="block space-y-1">
+                <span className="block space-y-2">
                   <span className="block text-base font-semibold text-white">
                     Pedido #{selectedOrder.orderNumber}
                   </span>
                   <span className="block text-lg font-extrabold text-emerald-400">
                     ${selectedOrder.total.toLocaleString("es-CL")}
                   </span>
-                  {selectedOrder.repartidor && (
+                  {(selectedOrder.repartidorIniciales || selectedOrder.repartidor) && (
+                    <span className="flex items-center justify-center gap-2 text-xs text-gray-300 pt-1">
+                      <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-pink-600/30 border border-pink-400/60 text-pink-200 font-extrabold text-xs tracking-wider">
+                        {selectedOrder.repartidorIniciales || getDriverInitials(selectedOrder.repartidor)}
+                      </span>
+                      <span>
+                        Repartidor:{" "}
+                        <strong className="text-white">
+                          {selectedOrder.repartidor || selectedOrder.repartidorIniciales}
+                        </strong>
+                      </span>
+                    </span>
+                  )}
+                  {selectedOrder.orderDate && (
                     <span className="block text-xs text-gray-400">
-                      Repartidor: {selectedOrder.repartidor}
+                      Fecha del pedido:{" "}
+                      <strong className="text-gray-200">
+                        {formatOrderDate(selectedOrder.orderDate)}
+                      </strong>
                     </span>
                   )}
                 </span>

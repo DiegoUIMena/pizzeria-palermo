@@ -46,6 +46,7 @@ import { useAlarms } from "../context/AlarmsContext"
 import { db } from "@/lib/firebase"
 import { doc, updateDoc, deleteField, collection, query, where, onSnapshot } from "firebase/firestore"
 import { DeliveryCashStandbyDock, type CashStandbyOrder } from "./components/DeliveryCashStandbyDock"
+import { CombinePaymentIcon } from "./components/CombinePaymentIcon"
 import { getFunctions, httpsCallable } from "firebase/functions"
 import { useToast } from "../../../hooks/use-toast"
 import {
@@ -334,13 +335,38 @@ export default function AdminPedidos() {
                 .filter((p: any) => String(p?.metodo || "").toLowerCase().includes("efectivo"))
                 .reduce((acc: number, p: any) => acc + (Number(p?.monto) || 0), 0)
             : Number(data.total || 0);
+          const rawDate =
+            data.createdAt ||
+            data.fechaCreacion ||
+            data.fecha ||
+            data.timestamp ||
+            data.fechaPedido ||
+            data.deliveryCashPendingAt;
+          let orderDateIso: string | undefined;
+          if (rawDate) {
+            if (typeof rawDate?.toDate === "function") {
+              orderDateIso = rawDate.toDate().toISOString();
+            } else if (typeof rawDate?.seconds === "number") {
+              orderDateIso = new Date(rawDate.seconds * 1000).toISOString();
+            } else if (rawDate instanceof Date) {
+              orderDateIso = rawDate.toISOString();
+            } else if (typeof rawDate === "string") {
+              orderDateIso = rawDate;
+            }
+          }
           return {
             documentId: docSnap.id,
             orderNumber: String(rawNum).replace("#", "").trim(),
             total: montoEfectivo,
-            repartidor: data.repartidorAsignado || data.deliveryDriverName || undefined,
+            repartidor:
+              data.repartidorNombre ||
+              data.repartidorAsignado ||
+              data.deliveryDriverName ||
+              undefined,
+            repartidorIniciales: data.repartidorIniciales || undefined,
             cliente: data.cliente?.nombre || undefined,
             pendingAt: data.deliveryCashPendingAt || undefined,
+            orderDate: orderDateIso,
           };
         });
         // Ordenar por fecha de entrada a standby (más antiguo primero)
@@ -1958,14 +1984,12 @@ export default function AdminPedidos() {
                                               return next;
                                             });
                                           }}
-                                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold transition-colors border ${
-                                            modoPagoCombinado
-                                              ? "bg-pink-600 text-white border-pink-600 hover:bg-pink-700"
-                                              : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:bg-pink-50 hover:text-pink-700 hover:border-pink-300 dark:hover:bg-pink-950/40 dark:hover:text-pink-300"
-                                          }`}
+                                          aria-pressed={modoPagoCombinado}
+                                          aria-label={modoPagoCombinado ? "Desactivar pago combinado" : "Combinar métodos de pago"}
+                                          className="p-1 rounded-md transition-colors flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-700/70"
                                           title={modoPagoCombinado ? "Volver a pago único" : "Combinar dos o más métodos de pago"}
                                         >
-                                          {modoPagoCombinado ? "✓ Combinado" : "+ Combinar"}
+                                          <CombinePaymentIcon active={modoPagoCombinado} className="w-11 h-6" />
                                         </button>
                                       </div>
 

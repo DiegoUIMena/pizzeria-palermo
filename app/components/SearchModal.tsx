@@ -8,6 +8,11 @@ import Image from "next/image"
 import { useFirestorePizzaConfig } from "../../hooks/useFirestorePizzaConfig"
 import { scrollToSection } from "@/lib/scroll-utils"
 import { getImagePath } from "./PromoSection"
+import {
+  getPizzaFamiliarPrice,
+  getPizzaMedianaPrice,
+  isPizzaMedianaAvailable,
+} from "@/lib/pizza-size-utils"
 
 interface SearchModalProps {
   isOpen: boolean
@@ -98,14 +103,18 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
         if (item.clasificacion === "carnica") category = "Pizzas con Carne"
         if (item.clasificacion === "marina") category = "Pizzas del Mar"
 
+        const familiarPrice = getPizzaFamiliarPrice(item)
+        const medianaPrice = getPizzaMedianaPrice(item)
+        const hasMediana = isPizzaMedianaAvailable(item) && medianaPrice > 0
+
         return {
           id: item.id,
           name: item.nombre || item.name || "Sin nombre",
           category,
-          price: item.precioFamiliar || item.price || 0,
-          mediumPrice: item.precioMediana || null,
+          price: familiarPrice || item.precio || item.price || 0,
+          mediumPrice: hasMediana ? medianaPrice : null,
           image: getImagePath(item.nombre || item.name || "Sin nombre", item.image || item.imagen),
-          hasSizes: !!(item.precioFamiliar && item.precioMediana),
+          hasSizes: !!(familiarPrice && hasMediana),
           variants: item.variantes || item.variants || null,
         }
       })

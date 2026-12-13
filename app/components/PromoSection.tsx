@@ -10,6 +10,11 @@ import { ShoppingCart, Plus, Minus } from "lucide-react"
 import { useCart } from "../context/CartContext"
 import { useFirestorePizzaConfig } from "../../hooks/useFirestorePizzaConfig"
 import { isItemAvailable } from '../../lib/recipes'
+import {
+  getPizzaFamiliarPrice,
+  getPizzaMedianaPrice,
+  isPizzaMedianaAvailable,
+} from '@/lib/pizza-size-utils'
 import { db } from "@/lib/firebase"
 import { collection, doc, getDoc, getDocs } from "firebase/firestore"
 
@@ -346,13 +351,23 @@ export default function PromoSection() {
 
   const mapFirestoreItemToUI = (it: any) => {
     const itemVariants = it.variants || it.variantes
+    const familiarPrice = getPizzaFamiliarPrice(it)
+    const medianaPrice = getPizzaMedianaPrice(it)
+    const isPizzaItem =
+      it.clasificacion === "vegetariana" ||
+      it.clasificacion === "carnica" ||
+      it.clasificacion === "marina" ||
+      String(it.categoria || it.category || "").toLowerCase().includes("pizza")
+    const mediumPrice = isPizzaItem
+      ? (isPizzaMedianaAvailable(it) && medianaPrice > 0 ? medianaPrice : null)
+      : (it.precioMediana || it.mediumPrice || null)
 
     return {
       id: it.id || it.nombre || Math.random(),
       name: it.nombre || it.name || "Item",
       description: it.descripcion || it.description || "",
-      price: typeof it.precio === 'number' ? it.precio : it.price || 0,
-      mediumPrice: it.precioMediana || it.mediumPrice || null,
+      price: familiarPrice || (typeof it.precio === 'number' ? it.precio : it.price || 0),
+      mediumPrice,
       image: it.image || it.imagen || "/placeholder.svg?height=200&width=200",
       variants: itemVariants,
       category: it.categoria || it.category,

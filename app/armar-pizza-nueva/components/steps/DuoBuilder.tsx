@@ -9,6 +9,12 @@ import { PizzaVarietyCard } from '../cards/PizzaVarietyCard';
 import { usePizzaBuilderData } from '../../hooks/usePizzaBuilderData';
 import { useCart } from '@/app/context/CartContext';
 import { useRouter } from 'next/navigation';
+import {
+  MAX_INGREDIENT_PORTIONS,
+  getIngredientCount,
+  incrementIngredient,
+  decrementIngredient,
+} from '@/lib/ingredient-portions';
 
 // Mapeo de nombres de pizzas a archivos de imagen (igual que en PizzaBuilderWizard)
 const imageMap: Record<string, string> = {
@@ -161,15 +167,19 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
 
   const currentHalf = activeHalf === 1 ? config.half1 : config.half2;
 
-  const toggleIngredient = (ingredient: string, type: 'simple' | 'premium') => {
+  const addIngredient = (ingredient: string, type: 'simple' | 'premium') => {
     if (!currentHalf) return;
 
     const key = type === 'simple' ? 'simpleIngredients' : 'premiumIngredients';
-    const current = currentHalf[key] || [];
-    const updated = current.includes(ingredient)
-      ? current.filter((i) => i !== ingredient)
-      : [...current, ingredient];
+    const updated = incrementIngredient(currentHalf[key], ingredient, MAX_INGREDIENT_PORTIONS);
+    updateHalf(activeHalf, { [key]: updated });
+  };
 
+  const removeIngredient = (ingredient: string, type: 'simple' | 'premium') => {
+    if (!currentHalf) return;
+
+    const key = type === 'simple' ? 'simpleIngredients' : 'premiumIngredients';
+    const updated = decrementIngredient(currentHalf[key], ingredient);
     updateHalf(activeHalf, { [key]: updated });
   };
 
@@ -505,17 +515,23 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
                             </span>
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[280px] overflow-y-auto pr-1">
-                            {ingredientesSimples.map((ing) => (
-                              <IngredientChip
-                                key={ing.id}
-                                name={getIngredientDisplayName(ing, tamano)}
-                                rawName={ing.nombre}
-                                price={simplePrice}
-                                type="simple"
-                                selected={currentHalf?.simpleIngredients?.includes(ing.nombre) || false}
-                                onClick={() => toggleIngredient(ing.nombre, 'simple')}
-                              />
-                            ))}
+                            {ingredientesSimples.map((ing) => {
+                              const qty = getIngredientCount(currentHalf?.simpleIngredients, ing.nombre);
+                              return (
+                                <IngredientChip
+                                  key={ing.id}
+                                  name={getIngredientDisplayName(ing, tamano)}
+                                  rawName={ing.nombre}
+                                  price={simplePrice}
+                                  type="simple"
+                                  selected={qty > 0}
+                                  quantity={qty}
+                                  maxQuantity={MAX_INGREDIENT_PORTIONS}
+                                  onIncrement={() => addIngredient(ing.nombre, 'simple')}
+                                  onDecrement={() => removeIngredient(ing.nombre, 'simple')}
+                                />
+                              );
+                            })}
                           </div>
                         </div>
                       )}
@@ -530,17 +546,23 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
                             </span>
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[280px] overflow-y-auto pr-1">
-                            {ingredientesPremium.map((ing) => (
-                              <IngredientChip
-                                key={ing.id}
-                                name={getIngredientDisplayName(ing, tamano, true)}
-                                rawName={ing.nombre}
-                                price={premiumPrice}
-                                type="premium"
-                                selected={currentHalf?.premiumIngredients?.includes(ing.nombre) || false}
-                                onClick={() => toggleIngredient(ing.nombre, 'premium')}
-                              />
-                            ))}
+                            {ingredientesPremium.map((ing) => {
+                              const qty = getIngredientCount(currentHalf?.premiumIngredients, ing.nombre);
+                              return (
+                                <IngredientChip
+                                  key={ing.id}
+                                  name={getIngredientDisplayName(ing, tamano, true)}
+                                  rawName={ing.nombre}
+                                  price={premiumPrice}
+                                  type="premium"
+                                  selected={qty > 0}
+                                  quantity={qty}
+                                  maxQuantity={MAX_INGREDIENT_PORTIONS}
+                                  onIncrement={() => addIngredient(ing.nombre, 'premium')}
+                                  onDecrement={() => removeIngredient(ing.nombre, 'premium')}
+                                />
+                              );
+                            })}
                           </div>
                         </div>
                       )}

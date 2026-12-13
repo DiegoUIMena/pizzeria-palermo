@@ -9,6 +9,13 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig"
 import { isPizzaAvailableInDuo } from "@/lib/pizza-duo-utils"
+import {
+  getPizzaFamiliarPrice,
+  getPizzaMedianaPrice,
+  hasValidRecipe,
+  isPizzaFamiliarAvailable,
+  isPizzaMedianaAvailable,
+} from "@/lib/pizza-size-utils"
 import { db } from "@/lib/firebase"
 import { doc, updateDoc, getDoc } from "firebase/firestore"
 import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "firebase/storage"
@@ -34,6 +41,8 @@ export default function RecipeEditor({ open, onOpenChange, initialPizzaId }: { o
   const [uploadProgress, setUploadProgress] = useState(0)
   const [pizzaImage, setPizzaImage] = useState<string | null>(null)
   const [disponibleEnDuo, setDisponibleEnDuo] = useState<boolean>(true)
+  const [precioFamiliar, setPrecioFamiliar] = useState<string>("")
+  const [precioMediana, setPrecioMediana] = useState<string>("")
 
   useEffect(() => {
     if (!open) {
@@ -43,20 +52,33 @@ export default function RecipeEditor({ open, onOpenChange, initialPizzaId }: { o
       setRecetaType("familiar")
       setPizzaImage(null)
       setDisponibleEnDuo(true)
+      setPrecioFamiliar("")
+      setPrecioMediana("")
     } else {
       // si se abre y viene initialPizzaId desde el padre, cargarla
       if (initialPizzaId) setSelectedPizzaId(initialPizzaId)
     }
   }, [open])
 
+  // Cargar datos generales de la pizza (nombre, imagen, duo, precios) solo al cambiar de pizza
   useEffect(() => {
-    // cargar receta existente si hay pizza seleccionada
     if (selectedPizzaId) {
       const pizza: any = itemsMenu.find((p: any) => p.id === selectedPizzaId)
       setPizzaName(pizza?.nombre || "")
       setPizzaImage(pizza?.imagen || null)
       setDisponibleEnDuo(isPizzaAvailableInDuo(pizza || {}))
-      
+
+      const famPrice = getPizzaFamiliarPrice(pizza)
+      const medPrice = getPizzaMedianaPrice(pizza)
+      setPrecioFamiliar(famPrice > 0 ? String(famPrice) : "")
+      setPrecioMediana(medPrice > 0 ? String(medPrice) : "")
+    }
+  }, [selectedPizzaId, itemsMenu])
+
+  useEffect(() => {
+    // cargar receta existente si hay pizza seleccionada
+    if (selectedPizzaId) {
+      const pizza: any = itemsMenu.find((p: any) => p.id === selectedPizzaId)
       if (recetaType === "familiar" && pizza && pizza.receta && Array.isArray(pizza.receta)) {
         setLineas(pizza.receta.map((r: any) => ({ ingredienteId: r.ingredienteId, nombre: r.nombre, cantidad: r.cantidad || 0, unidad: r.unidad || "" })))
       } else if (recetaType === "mediana" && pizza && pizza.recetaMediana && Array.isArray(pizza.recetaMediana)) {
@@ -129,44 +151,119 @@ export default function RecipeEditor({ open, onOpenChange, initialPizzaId }: { o
 
   const handleSave = async () => {
     if (!selectedPizzaId) return
+
+    const currentPizza: any = itemsMenu.find((p: any) => p.id === selectedPizzaId) || {}
+    const recetaData = lineas.map(l => ({
+      ingredienteId: l.ingredienteId,
+      nombre: l.nombre,
+      cantidad: Number(l.cantidad) || 0,
+      unidad: l.unidad || "",
+    }))
+
+    const precioFamiliarNum = Number(precioFamiliar) || 0
+    const precioMedianaNum = Number(precioMediana) || 0
+
+    const recetaFamiliarFinal = recetaType === "familiar" ? recetaData : (currentPizza.receta || [])
+    const recetaMedianaFinal = recetaType === "mediana" ? recetaData : (currentPizza.recetaMediana || [])
+
+    const tieneRecetaFamiliarValida = hasValidRecipe(recetaFamiliarFinal)
+    const tieneRecetaMedianaValida = hasValidRecipe(recetaMedianaFinal)
+
+    const wasMedianaAvailable = isPizzaMedianaAvailable(currentPizza)
+    const wasFamiliarAvailable = isPizzaFamiliarAvailable(currentPizza)
+
+    // Si está guardando una receta mediana válida, exigir precio mediano > 0 para que se muestre correctamente
+    if (recetaType === "mediana" && tieneRecetaMedianaValida && precioMedianaNum <= 0) {
+      toast({
+        title: "Precio mediano requerido",
+        description: "Debes ingresar el valor de la pizza en tamaño Mediano para habilitar este tamaño.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    if (recetaType === "familiar" && tieneRecetaFamiliarValida && precioFamiliarNum <= 0) {
+      toast({
+        title: "Precio familiar requerido",
+        description: "Debes ingresar el valor de la pizza en tamaño Familiar.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    // Determinar disponibilidad automática de tamaños
+    const disponibleFamiliar =
+      (recetaType === "familiar" && tieneRecetaFamiliarValida) ||
+      (wasFamiliarAvailable && (tieneRecetaFamiliarValida || precioFamiliarNum > 0))
+
+    const disponibleMediana =
+      (tieneRecetaMedianaValida && precioMedianaNum > 0) ||
+      (recetaType !== "mediana" && wasMedianaAvailable && precioMedianaNum > 0)
+
     setSaving(true)
     try {
       const pizzaRef = doc(db, "items_menu", selectedPizzaId)
-      // normalize minimal receta shape
-      const recetaData = lineas.map(l => ({ ingredienteId: l.ingredienteId, nombre: l.nombre, cantidad: Number(l.cantidad) || 0, unidad: l.unidad || "" }))
-      
-      // Determinar qué campo actualizar según el tipo de receta seleccionado
-      const updateField = recetaType === "mediana" ? "recetaMediana" : "receta";
-      
-      console.log(`Guardando receta ${recetaType}...`, { selectedPizzaId, [updateField]: recetaData, disponibleEnDuo, timestamp: Date.now() });
-      await updateDoc(pizzaRef, { [updateField]: recetaData, disponibleEnDuo })
-      
+      const updateField = recetaType === "mediana" ? "recetaMediana" : "receta"
+
+      const updatePayload: Record<string, any> = {
+        [updateField]: recetaData,
+        disponibleEnDuo,
+        disponibleFamiliar,
+        disponibleMediana,
+        tieneFamiliar: disponibleFamiliar,
+        tieneMediana: disponibleMediana,
+      }
+
+      if (precioFamiliarNum > 0) {
+        updatePayload.precio = precioFamiliarNum
+        updatePayload.precioFamiliar = precioFamiliarNum
+      } else if (!disponibleFamiliar && precioMedianaNum > 0) {
+        updatePayload.precio = precioMedianaNum
+      }
+
+      if (disponibleMediana && precioMedianaNum > 0) {
+        updatePayload.precioMediana = precioMedianaNum
+      } else if (!disponibleMediana) {
+        updatePayload.precioMediana = precioMedianaNum > 0 ? precioMedianaNum : 0
+      }
+
+      const sizes: Array<{ name: string; price: number }> = []
+      if (disponibleFamiliar && precioFamiliarNum > 0) {
+        sizes.push({ name: "Familiar", price: precioFamiliarNum })
+      }
+      if (disponibleMediana && precioMedianaNum > 0) {
+        sizes.push({ name: "Mediana", price: precioMedianaNum })
+      }
+      if (sizes.length > 0) {
+        updatePayload.sizes = sizes
+      }
+
+      console.log(`Guardando receta ${recetaType}...`, { selectedPizzaId, ...updatePayload, timestamp: Date.now() })
+      await updateDoc(pizzaRef, updatePayload)
+
       // Leer el documento actualizado para verificar
-      const docSnap = await getDoc(pizzaRef);
-      console.log("Documento actualizado:", docSnap.data(), "timestamp:", Date.now());
-      
-      // Actualizar los datos después de guardar
-      console.log("Receta guardada exitosamente, actualizando datos...", Date.now())
-      
+      const docSnap = await getDoc(pizzaRef)
+      console.log("Documento actualizado:", docSnap.data(), "timestamp:", Date.now())
+
       // Refrescar los datos en el hook para que se actualice la interfaz
       refreshData()
-      
-      // Mostrar notificación de éxito
+
+      const medianaRecienHabilitada = !wasMedianaAvailable && disponibleMediana
       toast({
         title: `Receta ${recetaType} guardada`,
-        description: `Los cambios en la receta de pizza ${recetaType} se han guardado correctamente.`,
+        description: medianaRecienHabilitada
+          ? `Se guardó la receta y se habilitó automáticamente el tamaño Mediano ($${precioMedianaNum.toLocaleString()}) en todo el sistema.`
+          : `Los cambios en la receta y precios de pizza ${recetaType} se han guardado correctamente.`,
         variant: "default",
       })
       
       // Aseguramos que los datos se actualizarán antes de cerrar el modal
       setTimeout(() => {
         console.log("Actualizando datos nuevamente antes de cerrar el modal", Date.now())
-        refreshData() // Llamamos de nuevo para asegurar la actualización
+        refreshData()
         
-        // Esperamos otro momento para permitir que la UI se actualice
         setTimeout(() => {
           console.log("Cerrando modal de recetas", Date.now())
-          // Cerrar el modal
           onOpenChange(false)
         }, 300)
       }, 500)
@@ -210,28 +307,54 @@ export default function RecipeEditor({ open, onOpenChange, initialPizzaId }: { o
               <div className="flex justify-between items-center">
                 <Label htmlFor="recetaType">Tipo de Receta</Label>
               </div>
-              {pizzaName !== "4 Estaciones" && pizzaName !== "Sevillana" && pizzaName !== "Entre Ríos" && (
-                <div>
-                  <Select value={recetaType} onValueChange={(value) => setRecetaType(value as "familiar" | "mediana")}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Seleccionar tipo de receta" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="familiar">Familiar</SelectItem>
-                      <SelectItem value="mediana">Mediana</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-              {(pizzaName === "4 Estaciones" || pizzaName === "Sevillana" || pizzaName === "Entre Ríos") && (
-                <Alert>
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>
-                    Esta pizza solo viene en tamaño familiar y no tiene opción mediana.
-                  </AlertDescription>
-                </Alert>
-              )}
+              <div>
+                <Select value={recetaType} onValueChange={(value) => setRecetaType(value as "familiar" | "mediana")}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Seleccionar tipo de receta" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="familiar">Familiar</SelectItem>
+                    <SelectItem value="mediana">Mediana</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
+
+            {selectedPizzaId && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border rounded-lg p-3.5 bg-gray-50/70 dark:bg-gray-900/40">
+                <div className="space-y-1.5">
+                  <Label htmlFor="editor-precio-familiar" className="text-sm font-semibold">
+                    Valor Tamaño Familiar ($)
+                  </Label>
+                  <Input
+                    id="editor-precio-familiar"
+                    type="number"
+                    min={0}
+                    step={100}
+                    placeholder="Ej: 15900"
+                    value={precioFamiliar}
+                    onChange={(e) => setPrecioFamiliar(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="editor-precio-mediana" className="text-sm font-semibold">
+                    Valor Tamaño Mediano ($)
+                  </Label>
+                  <Input
+                    id="editor-precio-mediana"
+                    type="number"
+                    min={0}
+                    step={100}
+                    placeholder="Ej: 12900"
+                    value={precioMediana}
+                    onChange={(e) => setPrecioMediana(e.target.value)}
+                  />
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                    Al agregar receta mediana y su valor, este tamaño se habilitará automáticamente en todo el sistema.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {selectedPizzaId && (
               <div className="border rounded-lg p-3.5 flex items-center justify-between gap-4 bg-pink-50/40 dark:bg-pink-950/20">

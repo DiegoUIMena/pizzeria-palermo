@@ -3,6 +3,12 @@
 import { PizzaConfig } from '../PizzaBuilderWizard';
 import { IngredientChip } from '../cards/IngredientChip';
 import { usePizzaBuilderData } from '../../hooks/usePizzaBuilderData';
+import {
+  MAX_INGREDIENT_PORTIONS,
+  getIngredientCount,
+  incrementIngredient,
+  decrementIngredient,
+} from '@/lib/ingredient-portions';
 
 interface Step5IngredientsSelectorProps {
   config: PizzaConfig;
@@ -40,19 +46,23 @@ export function Step5IngredientsSelector({
   const simplePrice = precios.simple;
   const premiumPrice = precios.premium;
 
-  const toggleSimpleIngredient = (ingredient: string) => {
-    const current = config.simpleIngredients || [];
-    const updated = current.includes(ingredient)
-      ? current.filter((i) => i !== ingredient)
-      : [...current, ingredient];
+  const addSimpleIngredient = (ingredient: string) => {
+    const updated = incrementIngredient(config.simpleIngredients, ingredient, MAX_INGREDIENT_PORTIONS);
     onUpdate({ simpleIngredients: updated });
   };
 
-  const togglePremiumIngredient = (ingredient: string) => {
-    const current = config.premiumIngredients || [];
-    const updated = current.includes(ingredient)
-      ? current.filter((i) => i !== ingredient)
-      : [...current, ingredient];
+  const removeSimpleIngredient = (ingredient: string) => {
+    const updated = decrementIngredient(config.simpleIngredients, ingredient);
+    onUpdate({ simpleIngredients: updated });
+  };
+
+  const addPremiumIngredient = (ingredient: string) => {
+    const updated = incrementIngredient(config.premiumIngredients, ingredient, MAX_INGREDIENT_PORTIONS);
+    onUpdate({ premiumIngredients: updated });
+  };
+
+  const removePremiumIngredient = (ingredient: string) => {
+    const updated = decrementIngredient(config.premiumIngredients, ingredient);
     onUpdate({ premiumIngredients: updated });
   };
 
@@ -111,17 +121,23 @@ export function Step5IngredientsSelector({
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                {ingredientesSimples.map((ingredient) => (
-                  <IngredientChip
-                    key={ingredient.id}
-                    name={getIngredientDisplayName(ingredient, tamano)}
-                    rawName={ingredient.nombre}
-                    price={simplePrice}
-                    type="simple"
-                    selected={config.simpleIngredients.includes(ingredient.nombre)}
-                    onClick={() => toggleSimpleIngredient(ingredient.nombre)}
-                  />
-                ))}
+                {ingredientesSimples.map((ingredient) => {
+                  const qty = getIngredientCount(config.simpleIngredients, ingredient.nombre);
+                  return (
+                    <IngredientChip
+                      key={ingredient.id}
+                      name={getIngredientDisplayName(ingredient, tamano)}
+                      rawName={ingredient.nombre}
+                      price={simplePrice}
+                      type="simple"
+                      selected={qty > 0}
+                      quantity={qty}
+                      maxQuantity={MAX_INGREDIENT_PORTIONS}
+                      onIncrement={() => addSimpleIngredient(ingredient.nombre)}
+                      onDecrement={() => removeSimpleIngredient(ingredient.nombre)}
+                    />
+                  );
+                })}
               </div>
             </div>
           )}
@@ -138,17 +154,23 @@ export function Step5IngredientsSelector({
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                {ingredientesPremium.map((ingredient) => (
-                  <IngredientChip
-                    key={ingredient.id}
-                    name={getIngredientDisplayName(ingredient, tamano, true)}
-                    rawName={ingredient.nombre}
-                    price={premiumPrice}
-                    type="premium"
-                    selected={config.premiumIngredients.includes(ingredient.nombre)}
-                    onClick={() => togglePremiumIngredient(ingredient.nombre)}
-                  />
-                ))}
+                {ingredientesPremium.map((ingredient) => {
+                  const qty = getIngredientCount(config.premiumIngredients, ingredient.nombre);
+                  return (
+                    <IngredientChip
+                      key={ingredient.id}
+                      name={getIngredientDisplayName(ingredient, tamano, true)}
+                      rawName={ingredient.nombre}
+                      price={premiumPrice}
+                      type="premium"
+                      selected={qty > 0}
+                      quantity={qty}
+                      maxQuantity={MAX_INGREDIENT_PORTIONS}
+                      onIncrement={() => addPremiumIngredient(ingredient.nombre)}
+                      onDecrement={() => removePremiumIngredient(ingredient.nombre)}
+                    />
+                  );
+                })}
               </div>
             </div>
           )}

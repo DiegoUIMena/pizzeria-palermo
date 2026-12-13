@@ -1556,14 +1556,10 @@ export default function AdminInventario() {
                       ) : (
                         <span className="text-gray-400">Sin receta familiar</span>
                       )}
-                      {p.nombre !== "4 Estaciones" && p.nombre !== "Sevillana" && p.nombre !== "Entre Ríos" && (
-                        <>
-                          {p.recetaMediana && Array.isArray(p.recetaMediana) && p.recetaMediana.length > 0 ? (
-                            <span className="text-blue-600 dark:text-blue-400">Receta mediana: {p.recetaMediana.length} ingredientes</span>
-                          ) : (
-                            <span className="text-gray-400">Sin receta mediana</span>
-                          )}
-                        </>
+                      {p.recetaMediana && Array.isArray(p.recetaMediana) && p.recetaMediana.length > 0 ? (
+                        <span className="text-blue-600 dark:text-blue-400">Receta mediana: {p.recetaMediana.length} ingredientes</span>
+                      ) : (
+                        <span className="text-gray-400">Sin receta mediana</span>
                       )}
                     </div>
                   </div>

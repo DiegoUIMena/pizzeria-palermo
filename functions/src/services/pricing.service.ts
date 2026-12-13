@@ -47,7 +47,7 @@ let CACHED_PRICE_CONFIG: PriceConfig | null = null;
 let lastFetchTime = 0;
 const CACHE_TTL = 15 * 60 * 1000; // 15 minutos
 
-const MENU_PRICE_CACHE_TTL = 15 * 60 * 1000;
+const MENU_PRICE_CACHE_TTL = 30 * 1000; // 30 segundos para reflejar rápido cambios de precios/tamaños
 const DELIVERY_ZONES_CACHE_TTL = 5 * 60 * 1000;
 
 const MENU_PRICE_CACHE = new Map<string, MenuPizzaPrice>();
@@ -468,8 +468,19 @@ async function getMenuPizzaPriceByName(name: string): Promise<{ familiar: number
     if (!data) {
       return null;
     }
-    const familiar = Number(data?.precio ?? 0);
-    const mediana = Number(data?.precioMediana ?? data?.precio ?? 0);
+
+    const fromSizesFamiliar = Array.isArray(data?.sizes)
+      ? data.sizes.find((s: any) => normalizeMenuName(String(s?.name || "")) === "familiar")?.price
+      : undefined;
+    const fromSizesMediana = Array.isArray(data?.sizes)
+      ? data.sizes.find((s: any) => normalizeMenuName(String(s?.name || "")) === "mediana")?.price
+      : undefined;
+
+    const rawFamiliar = Number(data?.precio ?? data?.precioFamiliar ?? fromSizesFamiliar ?? data?.price ?? 0);
+    const rawMediana = Number(data?.precioMediana ?? data?.mediumPrice ?? fromSizesMediana ?? 0);
+
+    const familiar = Number.isFinite(rawFamiliar) && rawFamiliar > 0 ? rawFamiliar : 0;
+    const mediana = Number.isFinite(rawMediana) && rawMediana > 0 ? rawMediana : familiar;
 
     if (familiar <= 0 && mediana <= 0) {
       return null;

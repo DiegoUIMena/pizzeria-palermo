@@ -13,6 +13,12 @@ import { db, storage } from "@/lib/firebase"
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, getDoc, setDoc } from "firebase/firestore"
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage"
 import { toast } from "@/hooks/use-toast"
+import {
+  getPizzaFamiliarPrice,
+  getPizzaMedianaPrice,
+  isPizzaFamiliarAvailable,
+  isPizzaMedianaAvailable,
+} from "@/lib/pizza-size-utils"
 import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig"
 import { listenIngredientes } from "@/lib/inventory"
 import { getAgregadosConfig } from "@/lib/agregados-config"
@@ -131,24 +137,26 @@ export default function PromotionsManager() {
       const isAgregado = category.includes("acompañ") || category.includes("agregad") || category.includes("snack")
 
       if (isPizza) {
-        if (item.tieneFamiliar !== false) {
+        const familiarPrice = getPizzaFamiliarPrice(item)
+        const medianaPrice = getPizzaMedianaPrice(item)
+        if (isPizzaFamiliarAvailable(item)) {
           selectable.push({
             id: item.id,
             nombre: `${item.nombre} (Familiar)`,
             nombreBase: item.nombre,
-            precio: item.precioFamiliar || 0,
+            precio: familiarPrice,
             categoria: "Pizzas",
             size: "familiar",
             key: `${item.id}_familiar`,
             imagen: item.imagen,
           })
         }
-        if (item.tieneMediana === true) {
+        if (isPizzaMedianaAvailable(item) && medianaPrice > 0) {
           selectable.push({
             id: item.id,
             nombre: `${item.nombre} (Mediana)`,
             nombreBase: item.nombre,
-            precio: item.precioMediana || 0,
+            precio: medianaPrice,
             categoria: "Pizzas",
             size: "mediana",
             key: `${item.id}_mediana`,

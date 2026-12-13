@@ -285,38 +285,39 @@ export default function GlobalOrderMonitor() {
             continue
           }
           
-          // Reducir el tiempo según el delta (normalmente 1 segundo)
-          if (newCuentas[id] > 0) {
-            newCuentas[id] = Math.max(0, newCuentas[id] - delta)
+          const tiempoAnterior = newCuentas[id]
+
+          // Calcular tiempo restante real desde Firestore si existe tiempoEstimadoInicio para evitar desfases
+          let tiempoActual = tiempoAnterior
+          if (pedido.tiempoEstimadoInicio && pedido.tiempoEstimadoMinutos) {
+            const inicioMs = new Date(pedido.tiempoEstimadoInicio).getTime()
+            if (Number.isFinite(inicioMs)) {
+              const totalSegundos = pedido.tiempoEstimadoMinutos * 60
+              const transcurridos = Math.floor((ahora - inicioMs) / 1000)
+              tiempoActual = Math.max(0, totalSegundos - transcurridos)
+            } else if (tiempoAnterior > 0) {
+              tiempoActual = Math.max(0, tiempoAnterior - delta)
+            }
+          } else if (tiempoAnterior > 0) {
+            tiempoActual = Math.max(0, tiempoAnterior - delta)
+          }
+
+          if (tiempoActual !== tiempoAnterior) {
+            newCuentas[id] = tiempoActual
             hasChanges = true
-            
-            // Si llegó a exactamente 3 minutos (180 segundos), agregar a la lista de poco tiempo y reproducir alarma
-            if (newCuentas[id] <= 180 && newCuentas[id] > 175) { // Margen para evitar perder la alarma por lag
-              console.log(`⚠️ [GLOBAL] Pedido ${id} ahora tiene 3 minutos o menos`)
-              
-              if (!nuevosPocoTiempo.has(id)) {
-                nuevosPocoTiempo.add(id)
-                // Reproducir alarma cuando un pedido entra en tiempo crítico (pasando el ID)
-                reproducirAlarmaTiempoAgotandose(id)
-              }
-            }
-            
-            // Cada 60 segundos exactos, reproducir alarma si hay pedidos con poco tiempo (menor a 3 minutos)
-            if (newCuentas[id] > 0 && newCuentas[id] <= 180 && (Math.floor(newCuentas[id]) % 60 <= delta)) {
-              if (nuevosPocoTiempo.has(id)) {
-                console.log(`⏱️ [GLOBAL] Recordatorio de tiempo crítico para pedido ${id}: ${formatearTiempo(newCuentas[id])}`)
-                reproducirAlarmaTiempoAgotandose(id)
-              }
-            }
-          } else if (newCuentas[id] === 0) {
-            // Si el tiempo llegó a cero, también reproducir alarma, pero solo si está en nuevosPocoTiempo
-            // y el pedido no está entregado o cancelado
-            const pedido = pedidos.find(p => p.documentId === id)
-            if (nuevosPocoTiempo.has(id) && pedido && 
-                pedido.estado !== "Entregado" && pedido.estado !== "Cancelado" && pedido.estado !== "En camino") {
-              console.log(`⚠️ [GLOBAL] ¡Tiempo agotado para pedido ${id}!`)
-              reproducirAlarmaTiempoAgotandose(id)
-            }
+          }
+
+          // Disparar UNA sola alarma exclusivamente al llegar a los 3 minutos (180s)
+          const cruzoTresMinutos = tiempoAnterior > 180 && tiempoActual <= 180 && tiempoActual > 0
+          const enVentanaTresMinutos = tiempoActual <= 180 && tiempoActual >= 175
+
+          if ((cruzoTresMinutos || enVentanaTresMinutos) && !nuevosPocoTiempo.has(id)) {
+            console.log(`⚠️ [GLOBAL] Pedido ${id} llegó a los 3 minutos (${formatearTiempo(tiempoActual)}) - disparando alarma única`)
+            nuevosPocoTiempo.add(id)
+            reproducirAlarmaTiempoAgotandose(id)
+          } else if (tiempoActual <= 180 && !nuevosPocoTiempo.has(id)) {
+            // Si ya estaba por debajo de la ventana de 3 minutos (ej. al recargar), marcarlo visualmente sin disparar alarma fuera de tiempo
+            nuevosPocoTiempo.add(id)
           }
         }
         

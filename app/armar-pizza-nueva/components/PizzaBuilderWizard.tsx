@@ -417,10 +417,12 @@ export function PizzaBuilderWizard() {
 
       // 1. Agregar la pizza al carrito
       const pizzaTypeValue: 'premium' = 'premium';
+      const basePriceOnly = calculatePizzaBasePrice();
       const cartItem = {
         id: `pizza-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
         name: pizzaName,
         price: pizzaPrice,
+        basePrice: basePriceOnly,
         image: pizzaImage,
         quantity: 1,
         size: (config.size || 'mediana') as string,
@@ -512,24 +514,46 @@ export function PizzaBuilderWizard() {
     }
   };
 
+  // Calcular precio base de la pizza según variedad y tamaño
+  const calculatePizzaBasePrice = () => {
+    if (!config.size) return 0;
+
+    const tamano = config.size as 'mediana' | 'familiar';
+    const precios = getPreciosSegunTamano(tamano);
+
+    if (config.baseType === 'custom') {
+      return precios.baseCustom;
+    }
+
+    if (config.variety) {
+      const normalizeName = (val: string) =>
+        String(val || '')
+          .trim()
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, ' ');
+      const targetName = normalizeName(config.variety);
+      const pizzaEncontrada = pizzasParaNormal.find(
+        (p) => normalizeName(p.nombre) === targetName
+      );
+      if (pizzaEncontrada) {
+        return tamano === 'mediana'
+          ? (pizzaEncontrada.precioMediana || pizzaEncontrada.precio)
+          : pizzaEncontrada.precio;
+      }
+      return precios.baseMenu;
+    }
+
+    return 0;
+  };
+
   // Calcular precio solo de la pizza (sin extras)
   const calculatePizzaOnlyPrice = () => {
     if (!config.size) return 0;
 
     const tamano = config.size as 'mediana' | 'familiar';
-    const precios = getPreciosSegunTamano(tamano);
-    let total = 0;
-
-    if (config.baseType === 'custom') {
-      total = precios.baseCustom;
-    } else if (config.variety) {
-      const pizzaEncontrada = pizzasParaNormal.find(p => p.nombre === config.variety);
-      if (pizzaEncontrada) {
-        total = tamano === 'mediana' ? pizzaEncontrada.precioMediana : pizzaEncontrada.precio;
-      } else {
-        total = precios.baseMenu;
-      }
-    }
+    let total = calculatePizzaBasePrice();
 
     config.simpleIngredients.forEach((ing) => {
       total += getIngredientPrice(ing, tamano, false);
@@ -562,8 +586,11 @@ export function PizzaBuilderWizard() {
               onSelect={(size) => {
                 const updates: Partial<PizzaConfig> = { size };
                 if (size === 'mediana') {
-                  const isSoloFamiliar = (v?: string | null) =>
-                    Boolean(v && v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes('gaucha'));
+                  const isSoloFamiliar = (v?: string | null) => {
+                    if (!v) return false;
+                    const found = pizzasParaDuo.find((p) => p.nombre === v);
+                    return found ? found.disponibleMediana === false : false;
+                  };
                   if (config.half1 && isSoloFamiliar(config.half1.variety)) {
                     updates.half1 = { ...config.half1, variety: null };
                   }
@@ -657,8 +684,11 @@ export function PizzaBuilderWizard() {
               onSelect={(size) => {
                 const updates: Partial<PizzaConfig> = { size };
                 if (size === 'mediana') {
-                  const isSoloFamiliar = (v?: string | null) =>
-                    Boolean(v && v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes('gaucha'));
+                  const isSoloFamiliar = (v?: string | null) => {
+                    if (!v) return false;
+                    const found = pizzasParaDuo.find((p) => p.nombre === v);
+                    return found ? found.disponibleMediana === false : false;
+                  };
                   if (config.half1 && isSoloFamiliar(config.half1.variety)) {
                     updates.half1 = { ...config.half1, variety: null };
                   }

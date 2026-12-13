@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { createPortal } from "react-dom"
 import { useCart } from "../context/CartContext"
+import { groupIngredientsWithCount, formatIngredientWithCount } from "@/lib/ingredient-portions"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/hooks/use-toast"
 import { Trash, ChevronDown, ChevronUp, AlertCircle, X } from "lucide-react"
@@ -3106,16 +3107,19 @@ const Cart = ({ onClose }: CartProps) => {
                             {/* Ingredientes simples individuales */}
                             {displayItem.ingredients && displayItem.ingredients.length > 0 && (
                               <>
-                                {displayItem.ingredients.map((ingredient, index) => {
-                                  if (displayItem.name.includes("Promo") && index < 2) return null
-
-                                  const match = ingredient.match(/^(.+?)\s*\((\d+)\)$/)
-                                  const quantity = match ? parseInt(match[2]) : 1
+                                {groupIngredientsWithCount(
+                                  displayItem.name.includes("Promo")
+                                    ? displayItem.ingredients.slice(2)
+                                    : displayItem.ingredients
+                                ).map(({ name, count }, index) => {
+                                  const match = name.match(/^(.+?)\s*\((\d+)\)$/)
+                                  const baseName = match ? match[1] : name
+                                  const quantity = (match ? parseInt(match[2]) : 1) * count
                                   const totalPrice = ingredientPrices.simple * quantity
 
                                   return (
-                                    <div key={`ingredient-${index}`} className="flex justify-between">
-                                      <span className="text-gray-600">{ingredient}:</span>
+                                    <div key={`ingredient-${index}-${baseName}`} className="flex justify-between">
+                                      <span className="text-gray-600">{formatIngredientWithCount(baseName, quantity)}:</span>
                                       <span>+${totalPrice.toLocaleString()}</span>
                                     </div>
                                   )
@@ -3126,14 +3130,15 @@ const Cart = ({ onClose }: CartProps) => {
                             {/* Ingredientes premium individuales */}
                             {displayItem.premiumIngredients && displayItem.premiumIngredients.length > 0 && (
                               <>
-                                {displayItem.premiumIngredients.map((ingredient, index) => {
-                                  const match = ingredient.match(/^(.+?)\s*\((\d+)\)$/)
-                                  const quantity = match ? parseInt(match[2]) : 1
+                                {groupIngredientsWithCount(displayItem.premiumIngredients).map(({ name, count }, index) => {
+                                  const match = name.match(/^(.+?)\s*\((\d+)\)$/)
+                                  const baseName = match ? match[1] : name
+                                  const quantity = (match ? parseInt(match[2]) : 1) * count
                                   const totalPrice = ingredientPrices.premium * quantity
 
                                   return (
-                                    <div key={`premium-${index}`} className="flex justify-between">
-                                      <span className="text-gray-600">{ingredient}:</span>
+                                    <div key={`premium-${index}-${baseName}`} className="flex justify-between">
+                                      <span className="text-gray-600">{formatIngredientWithCount(baseName, quantity)}:</span>
                                       <span>+${totalPrice.toLocaleString()}</span>
                                     </div>
                                   )

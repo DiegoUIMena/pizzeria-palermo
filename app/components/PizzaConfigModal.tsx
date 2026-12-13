@@ -9,6 +9,8 @@ import { X, Plus, Minus, ShoppingCart } from "lucide-react"
 import Image from "next/image"
 import { useCart } from "../context/CartContext"
 import { useFirestorePizzaConfig } from "../../hooks/useFirestorePizzaConfig"
+import { isPizzaMedianaAvailable } from "@/lib/pizza-size-utils"
+import { MAX_INGREDIENT_PORTIONS } from "@/lib/ingredient-portions"
 
 // Mapeo de nombres de pizzas a archivos de imagen (normalizados sin acentos)
 const imageMap: Record<string, string> = {
@@ -373,14 +375,20 @@ export default function PizzaConfigModal({
       normalizar(pizzaName) === normalizar(excluida));
   };
 
-  // Función para verificar si la pizza es solo familiar
+  // Función para verificar si la pizza es solo familiar (dinámico según catálogo/receta)
   const isPizzaSoloFamiliar = (pizzaName: string) => {
     const normalizar = (texto: string) => 
-      texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    
+      texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    const targetNorm = normalizar(pizzaName);
+    const matched = (itemsMenu as any[]).find(
+      (item) => normalizar(item?.nombre || item?.name || "") === targetNorm
+    );
+    if (matched) {
+      return !isPizzaMedianaAvailable(matched);
+    }
     const pizzasSoloFamiliar = ["Entre Ríos", "Sevillana", "4 Estaciones", "Gaucha"];
     return pizzasSoloFamiliar.some(pizza => 
-      normalizar(pizzaName) === normalizar(pizza));
+      targetNorm === normalizar(pizza));
   };
 
   // Función para verificar si la pizza es "4 Estaciones"
@@ -738,7 +746,7 @@ export default function PizzaConfigModal({
   const handleIngredientChange = (ingredientId: number, change: number) => {
     setSelectedIngredients((prev) => {
       const currentQuantity = prev[ingredientId] || 0
-      const newQuantity = Math.max(0, currentQuantity + change)
+      const newQuantity = Math.min(MAX_INGREDIENT_PORTIONS, Math.max(0, currentQuantity + change))
       if (newQuantity === 0) {
         const { [ingredientId]: _, ...rest } = prev
         return rest

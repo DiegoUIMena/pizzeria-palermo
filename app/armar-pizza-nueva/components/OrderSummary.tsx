@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePizzaBuilderData } from '../hooks/usePizzaBuilderData';
 import { functions } from '@/lib/firebase';
 import { httpsCallable } from 'firebase/functions';
+import { groupIngredientsWithCount, formatIngredientWithCount } from '@/lib/ingredient-portions';
 
 function normalizeMenuName(value: string): string {
   return String(value || '')
@@ -394,20 +395,20 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                   </p>
                   {(config.half1.simpleIngredients.length > 0 || config.half1.premiumIngredients.length > 0) && (
                     <div className="flex flex-wrap gap-1 mt-1.5">
-                      {config.half1.simpleIngredients.map((ing) => (
+                      {groupIngredientsWithCount(config.half1.simpleIngredients).map(({ name, count }) => (
                         <span
-                          key={`h1-s-${ing}`}
+                          key={`h1-s-${name}`}
                           className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full"
                         >
-                          {ing}
+                          {formatIngredientWithCount(name, count)}
                         </span>
                       ))}
-                      {config.half1.premiumIngredients.map((ing) => (
+                      {groupIngredientsWithCount(config.half1.premiumIngredients).map(({ name, count }) => (
                         <span
-                          key={`h1-p-${ing}`}
+                          key={`h1-p-${name}`}
                           className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full"
                         >
-                          {ing}
+                          {formatIngredientWithCount(name, count)}
                         </span>
                       ))}
                     </div>
@@ -425,20 +426,20 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                   </p>
                   {(config.half2.simpleIngredients.length > 0 || config.half2.premiumIngredients.length > 0) && (
                     <div className="flex flex-wrap gap-1 mt-1.5">
-                      {config.half2.simpleIngredients.map((ing) => (
+                      {groupIngredientsWithCount(config.half2.simpleIngredients).map(({ name, count }) => (
                         <span
-                          key={`h2-s-${ing}`}
+                          key={`h2-s-${name}`}
                           className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full"
                         >
-                          {ing}
+                          {formatIngredientWithCount(name, count)}
                         </span>
                       ))}
-                      {config.half2.premiumIngredients.map((ing) => (
+                      {groupIngredientsWithCount(config.half2.premiumIngredients).map(({ name, count }) => (
                         <span
-                          key={`h2-p-${ing}`}
+                          key={`h2-p-${name}`}
                           className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full"
                         >
-                          {ing}
+                          {formatIngredientWithCount(name, count)}
                         </span>
                       ))}
                     </div>
@@ -459,23 +460,23 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                 <div className="flex-1">
                   <p className="font-medium text-gray-800">Ingredientes</p>
                   <div className="mt-1.5 space-y-1.5">
-                    {config.simpleIngredients.map((ing) => (
-                      <div key={`s-${ing}`} className="flex justify-between items-center text-sm">
+                    {groupIngredientsWithCount(config.simpleIngredients).map(({ name, count }) => (
+                      <div key={`s-${name}`} className="flex justify-between items-center text-sm">
                         <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">
-                          {ing}
+                          {formatIngredientWithCount(name, count)}
                         </span>
                         <span className="text-pink-600 font-semibold text-sm">
-                          ${getIngredientPrice(ing, tamano, false).toLocaleString('es-CL')}
+                          ${(getIngredientPrice(name, tamano, false) * count).toLocaleString('es-CL')}
                         </span>
                       </div>
                     ))}
-                    {config.premiumIngredients.map((ing) => (
-                      <div key={`p-${ing}`} className="flex justify-between items-center text-sm">
+                    {groupIngredientsWithCount(config.premiumIngredients).map(({ name, count }) => (
+                      <div key={`p-${name}`} className="flex justify-between items-center text-sm">
                         <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">
-                          {ing}
+                          {formatIngredientWithCount(name, count)}
                         </span>
                         <span className="text-pink-600 font-semibold text-sm">
-                          ${getIngredientPrice(ing, tamano, true).toLocaleString('es-CL')}
+                          ${(getIngredientPrice(name, tamano, true) * count).toLocaleString('es-CL')}
                         </span>
                       </div>
                     ))}

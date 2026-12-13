@@ -371,7 +371,7 @@ export const AlarmsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [debeSonarEnEstaPestaña]);
 
-  // Alarma para tiempo agotándose (reproducción instantánea) - Solo 2 veces por pedido
+  // Alarma para tiempo agotándose (reproducción instantánea) - Solo 1 vez por pedido a los 3 minutos
   const reproducirAlarmaTiempoAgotandose = useCallback((pedidoId?: string) => {
     try {
       // 🛡️ REGLA MULTI-PESTAÑA: Verificar si esta pestaña debe sonar
@@ -393,9 +393,9 @@ export const AlarmsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // Obtener contador actual para este pedido
       const contadorActual = contadorTiempoCriticoRef.current.get(id) || 0;
       
-      // Solo reproducir si no ha sonado 2 veces aún
-      if (contadorActual >= 2) {
-        console.log(`🔇 Alarma de tiempo crítico ya sonó 2 veces para pedido ${id}, silenciando`);
+      // Limitar a una única alarma por pedido (justo a los 3 minutos)
+      if (contadorActual >= 1) {
+        console.log(`🔇 Alarma de 3 minutos ya sonó para pedido ${id}, silenciando`);
         return;
       }
       
@@ -426,7 +426,7 @@ export const AlarmsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       contadorTiempoCriticoRef.current.set(id, contadorActual + 1);
       ultimaReproduccionRef.current.set(id, ahora);
       
-      console.log(`🔊 Alarma de tiempo crítico reproducida (${contadorActual + 1}/2) en pestaña [${tabIdRef.current}] para pedido ${id}`);
+      console.log(`🔊 Alarma de 3 minutos reproducida (1/1) en pestaña [${tabIdRef.current}] para pedido ${id}`);
     } catch (error) {
       console.error("Error al reproducir alarma de tiempo agotándose:", error);
     }

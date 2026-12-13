@@ -3,6 +3,12 @@
 import { useMemo } from "react";
 import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig";
 import { isPizzaAvailableInDuo } from "@/lib/pizza-duo-utils";
+import {
+  getPizzaFamiliarPrice,
+  getPizzaMedianaPrice,
+  isPizzaFamiliarAvailable,
+  isPizzaMedianaAvailable,
+} from "@/lib/pizza-size-utils";
 
 /**
  * Hook personalizado para la nueva experiencia de pizza builder
@@ -24,18 +30,9 @@ export function usePizzaBuilderData() {
       .trim();
   };
 
-  // Filtrar pizzas del menú para Pizza Normal (INCLUIR "4 Estaciones", excluir productos no-pizza)
+  // Filtrar pizzas del menú para Pizza Normal (excluir productos no-pizza)
   const pizzasParaNormal = useMemo(() => {
     if (!Array.isArray(itemsMenu) || itemsMenu.length === 0) return [];
-
-    const pizzasSoloFamiliarList = [
-      '4 estaciones',
-      'cuatro estaciones',
-      'entre rios',
-      'entre ríos',
-      'sevillana',
-      'gaucha'
-    ];
 
     return itemsMenu
       .filter((pizza: any) => {
@@ -51,18 +48,19 @@ export function usePizzaBuilderData() {
         return true;
       })
       .map((pizza: any) => {
-        const nombreNorm = normalizeText(pizza.nombre || '');
-        const esSoloFamiliar = pizzasSoloFamiliarList.some(p => nombreNorm.includes(p));
-        const tieneMediana = pizza.disponibleMediana !== false && !esSoloFamiliar;
+        const tieneMediana = isPizzaMedianaAvailable(pizza);
+        const tieneFamiliar = isPizzaFamiliarAvailable(pizza);
+        const familiarPrice = getPizzaFamiliarPrice(pizza);
+        const medianaPrice = getPizzaMedianaPrice(pizza);
 
         return {
           id: pizza.id,
           nombre: pizza.nombre,
           descripcion: pizza.descripcion || '',
-          precio: pizza.precio || 0,
-          precioMediana: tieneMediana ? (pizza.precioMediana || pizza.precio || 0) : 0,
+          precio: familiarPrice,
+          precioMediana: tieneMediana ? (medianaPrice || familiarPrice) : 0,
           disponibleMediana: tieneMediana,
-          disponibleFamiliar: pizza.disponibleFamiliar !== false,
+          disponibleFamiliar: tieneFamiliar,
           imagen: pizza.imagen || '/placeholder.svg',
           categoria: pizza.categoria || '',
           ingredientes: pizza.ingredientes || [],
@@ -74,8 +72,6 @@ export function usePizzaBuilderData() {
   // Filtrar pizzas del menú para Pizza DUO (respeta disponibleEnDuo y exclusiones por defecto)
   const pizzasParaDuo = useMemo(() => {
     if (!Array.isArray(itemsMenu) || itemsMenu.length === 0) return [];
-
-    const pizzasSoloFamiliarDuo = ['gaucha'];
 
     return itemsMenu
       .filter((pizza: any) => {
@@ -96,18 +92,19 @@ export function usePizzaBuilderData() {
         return true;
       })
       .map((pizza: any) => {
-        const nombreNorm = normalizeText(pizza.nombre || '');
-        const esSoloFamiliar = pizzasSoloFamiliarDuo.some(p => nombreNorm.includes(p));
-        const tieneMediana = pizza.disponibleMediana !== false && !esSoloFamiliar;
+        const tieneMediana = isPizzaMedianaAvailable(pizza);
+        const tieneFamiliar = isPizzaFamiliarAvailable(pizza);
+        const familiarPrice = getPizzaFamiliarPrice(pizza);
+        const medianaPrice = getPizzaMedianaPrice(pizza);
 
         return {
           id: pizza.id,
           nombre: pizza.nombre,
           descripcion: pizza.descripcion || '',
-          precio: pizza.precio || 0,
-          precioMediana: tieneMediana ? (pizza.precioMediana || pizza.precio || 0) : 0,
+          precio: familiarPrice,
+          precioMediana: tieneMediana ? (medianaPrice || familiarPrice) : 0,
           disponibleMediana: tieneMediana,
-          disponibleFamiliar: pizza.disponibleFamiliar !== false,
+          disponibleFamiliar: tieneFamiliar,
           imagen: pizza.imagen || '/placeholder.svg',
           categoria: pizza.categoria || '',
           ingredientes: pizza.ingredientes || [],

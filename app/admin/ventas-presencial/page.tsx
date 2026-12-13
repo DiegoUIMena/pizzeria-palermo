@@ -4,6 +4,14 @@ import React, { useState, useEffect, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { formatComandaItemName, formatComandaHalfLabel } from "@/lib/comanda-format"
 import { getIngredientIconUrl } from "@/lib/ingredient-icons"
+import {
+  MAX_INGREDIENT_PORTIONS,
+  getIngredientCount,
+  incrementIngredient,
+  decrementIngredient,
+  formatIngredientsList,
+} from "@/lib/ingredient-portions"
+import { PosIngredientCard } from "./PosIngredientCard"
 import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig"
 import { usePizzaBuilderData } from "@/app/armar-pizza-nueva/hooks/usePizzaBuilderData"
 import { useCart } from "@/app/context/CartContext"
@@ -779,23 +787,15 @@ export default function PresentialSalesPage() {
     setSelectedPizzaForConfig(null)
   }
 
-  // Toggle Ingredientes en Configuración
-  const toggleIngredientConfig = (name: string, isPremium: boolean) => {
-    if (isPremium) {
-      setPizzaConfig(prev => {
-        const ingredients = prev.premiumIngredients.includes(name)
-          ? prev.premiumIngredients.filter(i => i !== name)
-          : [...prev.premiumIngredients, name]
-        return { ...prev, premiumIngredients: ingredients }
-      })
-    } else {
-      setPizzaConfig(prev => {
-        const ingredients = prev.simpleIngredients.includes(name)
-          ? prev.simpleIngredients.filter(i => i !== name)
-          : [...prev.simpleIngredients, name]
-        return { ...prev, simpleIngredients: ingredients }
-      })
-    }
+  // Incrementar/Decrementar Ingredientes en Configuración (hasta 3 porciones)
+  const changeIngredientConfig = (name: string, isPremium: boolean, delta: 1 | -1) => {
+    setPizzaConfig(prev => {
+      const key = isPremium ? 'premiumIngredients' : 'simpleIngredients'
+      const updated = delta === 1
+        ? incrementIngredient(prev[key], name, MAX_INGREDIENT_PORTIONS)
+        : decrementIngredient(prev[key], name)
+      return { ...prev, [key]: updated }
+    })
   }
 
   // 5. Agregar "Armar Pizza" Personalizada
@@ -844,22 +844,14 @@ export default function PresentialSalesPage() {
     setIsDuoExtrasExpanded(false)
   }
 
-  const toggleIngredientCustom = (name: string, isPremium: boolean) => {
-    if (isPremium) {
-      setCustomPizza(prev => {
-        const ingredients = prev.premiumIngredients.includes(name)
-          ? prev.premiumIngredients.filter(i => i !== name)
-          : [...prev.premiumIngredients, name]
-        return { ...prev, premiumIngredients: ingredients }
-      })
-    } else {
-      setCustomPizza(prev => {
-        const ingredients = prev.simpleIngredients.includes(name)
-          ? prev.simpleIngredients.filter(i => i !== name)
-          : [...prev.simpleIngredients, name]
-        return { ...prev, simpleIngredients: ingredients }
-      })
-    }
+  const changeIngredientCustom = (name: string, isPremium: boolean, delta: 1 | -1) => {
+    setCustomPizza(prev => {
+      const key = isPremium ? 'premiumIngredients' : 'simpleIngredients'
+      const updated = delta === 1
+        ? incrementIngredient(prev[key], name, MAX_INGREDIENT_PORTIONS)
+        : decrementIngredient(prev[key], name)
+      return { ...prev, [key]: updated }
+    })
   }
 
   // 6. Agregar "Pizza Duo"
@@ -925,15 +917,17 @@ export default function PresentialSalesPage() {
     setIsDuoExtrasExpanded(false)
   }
 
-  // Toggle ingredientes por mitad o extras generales
-  const toggleHalfIngredient = (half: 'half1' | 'half2' | 'extra', name: string, isPremium: boolean) => {
+  // Incrementar/Decrementar ingredientes por mitad o extras generales (hasta 3 porciones)
+  const changeHalfIngredient = (half: 'half1' | 'half2' | 'extra', name: string, isPremium: boolean, delta: 1 | -1) => {
     const simpleKey = half === 'half1' ? 'half1Simple' : half === 'half2' ? 'half2Simple' : 'extraSimple'
     const premiumKey = half === 'half1' ? 'half1Premium' : half === 'half2' ? 'half2Premium' : 'extraPremium'
     const key = isPremium ? premiumKey : simpleKey
 
     setDuoPizza(prev => {
       const arr = prev[key] as string[]
-      const updated = arr.includes(name) ? arr.filter(i => i !== name) : [...arr, name]
+      const updated = delta === 1
+        ? incrementIngredient(arr, name, MAX_INGREDIENT_PORTIONS)
+        : decrementIngredient(arr, name)
       return { ...prev, [key]: updated }
     })
   }
@@ -1154,12 +1148,12 @@ export default function PresentialSalesPage() {
       const displayName = formatComandaItemName(it.nombre, isDuo)
 
       const half1Extras = [
-        ...(it.half1?.simpleIngredients || []).map((i: string) => `+ ${i}`),
-        ...(it.half1?.premiumIngredients || []).map((i: string) => `+ ${i} (P)`)
+        ...formatIngredientsList(it.half1?.simpleIngredients).map((i: string) => `+ ${i}`),
+        ...formatIngredientsList(it.half1?.premiumIngredients).map((i: string) => `+ ${i} (P)`)
       ]
       const half2Extras = [
-        ...(it.half2?.simpleIngredients || []).map((i: string) => `+ ${i}`),
-        ...(it.half2?.premiumIngredients || []).map((i: string) => `+ ${i} (P)`)
+        ...formatIngredientsList(it.half2?.simpleIngredients).map((i: string) => `+ ${i}`),
+        ...formatIngredientsList(it.half2?.premiumIngredients).map((i: string) => `+ ${i} (P)`)
       ]
 
       const h1Raw = [...(it.half1?.simpleIngredients || []), ...(it.half1?.premiumIngredients || [])]
@@ -1174,8 +1168,8 @@ export default function PresentialSalesPage() {
         : (Array.isArray(it.premiumIngredients) ? it.premiumIngredients.filter((i: string) => !h1Raw.includes(i) && !h2Raw.includes(i)) : [])
 
       const todaLaPizzaExtras = [
-        ...rawExtraSimple.map((i: string) => `+ ${i}`),
-        ...rawExtraPremium.map((i: string) => `+ ${i} (P)`)
+        ...formatIngredientsList(rawExtraSimple).map((i: string) => `+ ${i}`),
+        ...formatIngredientsList(rawExtraPremium).map((i: string) => `+ ${i} (P)`)
       ]
 
       const half1Label = formatComandaHalfLabel(1, it.half1?.variety || it.pizza1)
@@ -1195,8 +1189,8 @@ export default function PresentialSalesPage() {
         it.sinOregano ? '(sin oregano)' : null,
         it.sinQueso ? '(sin queso)' : null,
         it.sinSalsaTomate ? '(sin salsa tomate)' : null,
-        ...(it.ingredients || []).map((i: string) => `+ ${i}`),
-        ...(it.premiumIngredients || []).map((i: string) => `+ ${i} (P)`)
+        ...formatIngredientsList(it.ingredients).map((i: string) => `+ ${i}`),
+        ...formatIngredientsList(it.premiumIngredients).map((i: string) => `+ ${i} (P)`)
       ]
 
       const detailsJoined = detailsArray.filter(Boolean).map(d => `<div class="comanda-item-detail">${d}</div>`).join('')
@@ -1514,67 +1508,24 @@ export default function PresentialSalesPage() {
                   {ingredientesSimples.map(ing => {
                     const stockInfo = ingredientsStockMap.get((ing.nombre || '').toLowerCase().trim())
                     const isAgotado = Boolean(stockInfo && !stockInfo.disponible)
-                    const isSelected = customPizza.simpleIngredients.includes(ing.nombre)
+                    const qty = getIngredientCount(customPizza.simpleIngredients, ing.nombre)
                     const iconUrl = getIngredientIconUrl(ing.nombre)
+                    const displayLabel = ing.esPrecioEspecial
+                      ? `${ing.nombre} (+$${getIngredientPrice(ing, customPizza.size, false).toLocaleString('es-CL')})`
+                      : ing.nombre
 
                     return (
-                      <button
-                        type="button"
+                      <PosIngredientCard
                         key={ing.id}
-                        disabled={isAgotado}
-                        onClick={() => toggleIngredientCustom(ing.nombre, false)}
-                        className={`pos-ingredient-card group relative flex flex-col items-center justify-between p-1.5 pt-1.5 pb-1 rounded-2xl overflow-hidden !transition-all !duration-200 select-none text-center h-[116px] sm:h-[122px] ${
-                          isAgotado
-                            ? '!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]'
-                            : isSelected
-                            ? '!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/50 !shadow-lg !shadow-pink-900/40 is-selected'
-                            : '!bg-[#1c202a] !border !border-[#2e3444] hover:!border-gray-400 hover:!bg-[#242936] hover:!shadow-md'
-                        }`}
-                      >
-                        {/* Indicador de Selección con Check */}
-                        {isSelected && (
-                          <div className="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-pink-600 text-white flex items-center justify-center shadow-md animate-in zoom-in-75 !duration-150">
-                            <Check className="w-2.5 h-2.5 stroke-[3]" />
-                          </div>
-                        )}
-
-                        {/* Badge de Agotado */}
-                        {isAgotado && (
-                          <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.2 rounded shadow">
-                            Agotado
-                          </span>
-                        )}
-
-                        {/* Imagen del Ingrediente */}
-                        <div className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden px-0.5">
-                          {iconUrl ? (
-                            <img
-                              src={iconUrl}
-                              alt={ing.nombre}
-                              className="pos-ingredient-img w-full h-full object-contain filter drop-shadow-md"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <Pizza className="w-12 h-12 text-gray-500 group-hover:text-pink-400 !transition-colors" />
-                          )}
-                        </div>
-
-                        {/* Nombre del Ingrediente */}
-                        <div className="w-full shrink-0 flex flex-col items-center px-1 pb-0.5 z-10">
-                          <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider leading-tight line-clamp-1 truncate w-full text-center !transition-colors ${
-                            isSelected 
-                              ? '!text-pink-200' 
-                              : 'text-gray-200 group-hover:text-white'
-                          }`}>
-                            {ing.nombre.toUpperCase()}
-                          </span>
-                          {ing.esPrecioEspecial && (
-                            <span className="text-[10px] sm:text-[11px] text-pink-400 font-extrabold mt-0.5 leading-none">
-                              +${getIngredientPrice(ing, customPizza.size, false).toLocaleString('es-CL')}
-                            </span>
-                          )}
-                        </div>
-                      </button>
+                        name={ing.nombre}
+                        displayName={displayLabel}
+                        iconUrl={iconUrl}
+                        isAgotado={isAgotado}
+                        quantity={qty}
+                        variant="simple"
+                        onIncrement={() => changeIngredientCustom(ing.nombre, false, 1)}
+                        onDecrement={() => changeIngredientCustom(ing.nombre, false, -1)}
+                      />
                     )
                   })}
                 </div>
@@ -1600,67 +1551,24 @@ export default function PresentialSalesPage() {
                   {ingredientesPremium.map(ing => {
                     const stockInfo = ingredientsStockMap.get((ing.nombre || '').toLowerCase().trim())
                     const isAgotado = Boolean(stockInfo && !stockInfo.disponible)
-                    const isSelected = customPizza.premiumIngredients.includes(ing.nombre)
+                    const qty = getIngredientCount(customPizza.premiumIngredients, ing.nombre)
                     const iconUrl = getIngredientIconUrl(ing.nombre)
+                    const displayLabel = ing.esPrecioEspecial
+                      ? `${ing.nombre} (+$${getIngredientPrice(ing, customPizza.size, true).toLocaleString('es-CL')})`
+                      : ing.nombre
 
                     return (
-                      <button
-                        type="button"
+                      <PosIngredientCard
                         key={ing.id}
-                        disabled={isAgotado}
-                        onClick={() => toggleIngredientCustom(ing.nombre, true)}
-                        className={`pos-ingredient-card group relative flex flex-col items-center justify-between p-1.5 pt-1.5 pb-1 rounded-2xl overflow-hidden !transition-all !duration-200 select-none text-center h-[116px] sm:h-[122px] ${
-                          isAgotado
-                            ? '!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]'
-                            : isSelected
-                            ? '!bg-[#2c2211] !border-2 !border-amber-400 !ring-2 !ring-amber-400/60 !shadow-lg !shadow-amber-950/50 is-selected'
-                            : '!bg-[#1c202a] !border !border-amber-600/50 hover:!border-amber-400 hover:!bg-[#26241c] hover:!shadow-md hover:!shadow-amber-950/30'
-                        }`}
-                      >
-                        {/* Indicador de Selección con Check Dorado */}
-                        {isSelected && (
-                          <div className="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-amber-500 text-black flex items-center justify-center shadow-md animate-in zoom-in-75 !duration-150">
-                            <Check className="w-2.5 h-2.5 stroke-[3]" />
-                          </div>
-                        )}
-
-                        {/* Badge de Agotado */}
-                        {isAgotado && (
-                          <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.2 rounded shadow">
-                            Agotado
-                          </span>
-                        )}
-
-                        {/* Imagen del Ingrediente */}
-                        <div className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden px-0.5">
-                          {iconUrl ? (
-                            <img
-                              src={iconUrl}
-                              alt={ing.nombre}
-                              className="pos-ingredient-img w-full h-full object-contain filter drop-shadow-md"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <Pizza className="w-12 h-12 text-amber-500/70 group-hover:text-amber-400 !transition-colors" />
-                          )}
-                        </div>
-
-                        {/* Nombre del Ingrediente */}
-                        <div className="w-full shrink-0 flex flex-col items-center px-1 pb-0.5 z-10">
-                          <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider leading-tight line-clamp-1 truncate w-full text-center !transition-colors ${
-                            isSelected 
-                              ? '!text-amber-200 font-bold' 
-                              : 'text-amber-100/90 group-hover:text-amber-300'
-                          }`}>
-                            {ing.nombre.toUpperCase()}
-                          </span>
-                          {ing.esPrecioEspecial && (
-                            <span className="text-[10px] sm:text-[11px] text-amber-400 font-extrabold mt-0.5 leading-none">
-                              +${getIngredientPrice(ing, customPizza.size, true).toLocaleString('es-CL')}
-                            </span>
-                          )}
-                        </div>
-                      </button>
+                        name={ing.nombre}
+                        displayName={displayLabel}
+                        iconUrl={iconUrl}
+                        isAgotado={isAgotado}
+                        quantity={qty}
+                        variant="premium"
+                        onIncrement={() => changeIngredientCustom(ing.nombre, true, 1)}
+                        onDecrement={() => changeIngredientCustom(ing.nombre, true, -1)}
+                      />
                     )
                   })}
                 </div>
@@ -1846,58 +1754,25 @@ export default function PresentialSalesPage() {
                           {ingredientesSimples.map(ing => {
                             const stockInfo = ingredientsStockMap.get((ing.nombre || '').toLowerCase().trim())
                             const isAgotado = Boolean(stockInfo && !stockInfo.disponible)
-                            const isSelected = duoPizza.half1Simple.includes(ing.nombre)
+                            const qty = getIngredientCount(duoPizza.half1Simple, ing.nombre)
                             const iconUrl = getIngredientIconUrl(ing.nombre)
+                            const displayLabel = ing.esPrecioEspecial
+                              ? `${ing.nombre} (+$${getIngredientPrice(ing, duoPizza.size, false).toLocaleString('es-CL')})`
+                              : ing.nombre
 
                             return (
-                              <button
-                                type="button"
+                              <PosIngredientCard
                                 key={`h1-s-${ing.id}`}
-                                disabled={isAgotado}
-                                onClick={() => toggleHalfIngredient('half1', ing.nombre, false)}
-                                className={`pos-ingredient-card group relative flex flex-col items-center justify-between p-1.5 pt-1.5 pb-1 rounded-2xl overflow-hidden !transition-all !duration-200 select-none text-center h-[106px] sm:h-[112px] ${
-                                  isAgotado
-                                    ? '!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]'
-                                    : isSelected
-                                    ? '!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/50 !shadow-lg !shadow-pink-900/40 is-selected'
-                                    : '!bg-[#1c202a] !border !border-[#2e3444] hover:!border-gray-400 hover:!bg-[#242936] hover:!shadow-md'
-                                }`}
-                              >
-                                {isSelected && (
-                                  <div className="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-pink-600 text-white flex items-center justify-center shadow-md animate-in zoom-in-75 !duration-150">
-                                    <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                  </div>
-                                )}
-                                {isAgotado && (
-                                  <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.2 rounded shadow">
-                                    Agotado
-                                  </span>
-                                )}
-                                <div className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden px-0.5">
-                                  {iconUrl ? (
-                                    <img
-                                      src={iconUrl}
-                                      alt={ing.nombre}
-                                      className="pos-ingredient-img w-full h-full object-contain filter drop-shadow-md"
-                                      loading="lazy"
-                                    />
-                                  ) : (
-                                    <Pizza className="w-10 h-10 text-gray-500 group-hover:text-pink-400 !transition-colors" />
-                                  )}
-                                </div>
-                                <div className="w-full shrink-0 flex flex-col items-center px-0.5 pb-0.5 z-10">
-                                  <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider leading-tight line-clamp-1 truncate w-full text-center !transition-colors ${
-                                    isSelected ? '!text-pink-200' : 'text-gray-200 group-hover:text-white'
-                                  }`}>
-                                    {ing.nombre.toUpperCase()}
-                                  </span>
-                                  {ing.esPrecioEspecial && (
-                                    <span className="text-[9px] text-pink-400 font-bold mt-0.5 leading-none">
-                                      +${getIngredientPrice(ing, duoPizza.size, false).toLocaleString('es-CL')}
-                                    </span>
-                                  )}
-                                </div>
-                              </button>
+                                name={ing.nombre}
+                                displayName={displayLabel}
+                                iconUrl={iconUrl}
+                                isAgotado={isAgotado}
+                                quantity={qty}
+                                variant="simple"
+                                compact
+                                onIncrement={() => changeHalfIngredient('half1', ing.nombre, false, 1)}
+                                onDecrement={() => changeHalfIngredient('half1', ing.nombre, false, -1)}
+                              />
                             )
                           })}
                         </div>
@@ -1917,58 +1792,25 @@ export default function PresentialSalesPage() {
                           {ingredientesPremium.map(ing => {
                             const stockInfo = ingredientsStockMap.get((ing.nombre || '').toLowerCase().trim())
                             const isAgotado = Boolean(stockInfo && !stockInfo.disponible)
-                            const isSelected = duoPizza.half1Premium.includes(ing.nombre)
+                            const qty = getIngredientCount(duoPizza.half1Premium, ing.nombre)
                             const iconUrl = getIngredientIconUrl(ing.nombre)
+                            const displayLabel = ing.esPrecioEspecial
+                              ? `${ing.nombre} (+$${getIngredientPrice(ing, duoPizza.size, true).toLocaleString('es-CL')})`
+                              : ing.nombre
 
                             return (
-                              <button
-                                type="button"
+                              <PosIngredientCard
                                 key={`h1-p-${ing.id}`}
-                                disabled={isAgotado}
-                                onClick={() => toggleHalfIngredient('half1', ing.nombre, true)}
-                                className={`pos-ingredient-card group relative flex flex-col items-center justify-between p-1.5 pt-1.5 pb-1 rounded-2xl overflow-hidden !transition-all !duration-200 select-none text-center h-[106px] sm:h-[112px] ${
-                                  isAgotado
-                                    ? '!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]'
-                                    : isSelected
-                                    ? '!bg-[#2c2211] !border-2 !border-amber-400 !ring-2 !ring-amber-400/60 !shadow-lg !shadow-amber-950/50 is-selected'
-                                    : '!bg-[#1c202a] !border !border-amber-600/50 hover:!border-amber-400 hover:!bg-[#26241c] hover:!shadow-md hover:!shadow-amber-950/30'
-                                }`}
-                              >
-                                {isSelected && (
-                                  <div className="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-amber-500 text-black flex items-center justify-center shadow-md animate-in zoom-in-75 !duration-150">
-                                    <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                  </div>
-                                )}
-                                {isAgotado && (
-                                  <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.2 rounded shadow">
-                                    Agotado
-                                  </span>
-                                )}
-                                <div className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden px-0.5">
-                                  {iconUrl ? (
-                                    <img
-                                      src={iconUrl}
-                                      alt={ing.nombre}
-                                      className="pos-ingredient-img w-full h-full object-contain filter drop-shadow-md"
-                                      loading="lazy"
-                                    />
-                                  ) : (
-                                    <Pizza className="w-10 h-10 text-amber-500/70 group-hover:text-amber-400 !transition-colors" />
-                                  )}
-                                </div>
-                                <div className="w-full shrink-0 flex flex-col items-center px-0.5 pb-0.5 z-10">
-                                  <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider leading-tight line-clamp-1 truncate w-full text-center !transition-colors ${
-                                    isSelected ? '!text-amber-200 font-bold' : 'text-amber-100/90 group-hover:text-amber-300'
-                                  }`}>
-                                    {ing.nombre.toUpperCase()}
-                                  </span>
-                                  {ing.esPrecioEspecial && (
-                                    <span className="text-[9px] text-amber-400 font-bold mt-0.5 leading-none">
-                                      +${getIngredientPrice(ing, duoPizza.size, true).toLocaleString('es-CL')}
-                                    </span>
-                                  )}
-                                </div>
-                              </button>
+                                name={ing.nombre}
+                                displayName={displayLabel}
+                                iconUrl={iconUrl}
+                                isAgotado={isAgotado}
+                                quantity={qty}
+                                variant="premium"
+                                compact
+                                onIncrement={() => changeHalfIngredient('half1', ing.nombre, true, 1)}
+                                onDecrement={() => changeHalfIngredient('half1', ing.nombre, true, -1)}
+                              />
                             )
                           })}
                         </div>
@@ -2087,58 +1929,25 @@ export default function PresentialSalesPage() {
                           {ingredientesSimples.map(ing => {
                             const stockInfo = ingredientsStockMap.get((ing.nombre || '').toLowerCase().trim())
                             const isAgotado = Boolean(stockInfo && !stockInfo.disponible)
-                            const isSelected = duoPizza.half2Simple.includes(ing.nombre)
+                            const qty = getIngredientCount(duoPizza.half2Simple, ing.nombre)
                             const iconUrl = getIngredientIconUrl(ing.nombre)
+                            const displayLabel = ing.esPrecioEspecial
+                              ? `${ing.nombre} (+$${getIngredientPrice(ing, duoPizza.size, false).toLocaleString('es-CL')})`
+                              : ing.nombre
 
                             return (
-                              <button
-                                type="button"
+                              <PosIngredientCard
                                 key={`h2-s-${ing.id}`}
-                                disabled={isAgotado}
-                                onClick={() => toggleHalfIngredient('half2', ing.nombre, false)}
-                                className={`pos-ingredient-card group relative flex flex-col items-center justify-between p-1.5 pt-1.5 pb-1 rounded-2xl overflow-hidden !transition-all !duration-200 select-none text-center h-[106px] sm:h-[112px] ${
-                                  isAgotado
-                                    ? '!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]'
-                                    : isSelected
-                                    ? '!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/50 !shadow-lg !shadow-pink-900/40 is-selected'
-                                    : '!bg-[#1c202a] !border !border-[#2e3444] hover:!border-gray-400 hover:!bg-[#242936] hover:!shadow-md'
-                                }`}
-                              >
-                                {isSelected && (
-                                  <div className="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-pink-600 text-white flex items-center justify-center shadow-md animate-in zoom-in-75 !duration-150">
-                                    <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                  </div>
-                                )}
-                                {isAgotado && (
-                                  <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.2 rounded shadow">
-                                    Agotado
-                                  </span>
-                                )}
-                                <div className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden px-0.5">
-                                  {iconUrl ? (
-                                    <img
-                                      src={iconUrl}
-                                      alt={ing.nombre}
-                                      className="pos-ingredient-img w-full h-full object-contain filter drop-shadow-md"
-                                      loading="lazy"
-                                    />
-                                  ) : (
-                                    <Pizza className="w-10 h-10 text-gray-500 group-hover:text-pink-400 !transition-colors" />
-                                  )}
-                                </div>
-                                <div className="w-full shrink-0 flex flex-col items-center px-0.5 pb-0.5 z-10">
-                                  <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider leading-tight line-clamp-1 truncate w-full text-center !transition-colors ${
-                                    isSelected ? '!text-pink-200' : 'text-gray-200 group-hover:text-white'
-                                  }`}>
-                                    {ing.nombre.toUpperCase()}
-                                  </span>
-                                  {ing.esPrecioEspecial && (
-                                    <span className="text-[9px] text-pink-400 font-bold mt-0.5 leading-none">
-                                      +${getIngredientPrice(ing, duoPizza.size, false).toLocaleString('es-CL')}
-                                    </span>
-                                  )}
-                                </div>
-                              </button>
+                                name={ing.nombre}
+                                displayName={displayLabel}
+                                iconUrl={iconUrl}
+                                isAgotado={isAgotado}
+                                quantity={qty}
+                                variant="simple"
+                                compact
+                                onIncrement={() => changeHalfIngredient('half2', ing.nombre, false, 1)}
+                                onDecrement={() => changeHalfIngredient('half2', ing.nombre, false, -1)}
+                              />
                             )
                           })}
                         </div>
@@ -2158,58 +1967,25 @@ export default function PresentialSalesPage() {
                           {ingredientesPremium.map(ing => {
                             const stockInfo = ingredientsStockMap.get((ing.nombre || '').toLowerCase().trim())
                             const isAgotado = Boolean(stockInfo && !stockInfo.disponible)
-                            const isSelected = duoPizza.half2Premium.includes(ing.nombre)
+                            const qty = getIngredientCount(duoPizza.half2Premium, ing.nombre)
                             const iconUrl = getIngredientIconUrl(ing.nombre)
+                            const displayLabel = ing.esPrecioEspecial
+                              ? `${ing.nombre} (+$${getIngredientPrice(ing, duoPizza.size, true).toLocaleString('es-CL')})`
+                              : ing.nombre
 
                             return (
-                              <button
-                                type="button"
+                              <PosIngredientCard
                                 key={`h2-p-${ing.id}`}
-                                disabled={isAgotado}
-                                onClick={() => toggleHalfIngredient('half2', ing.nombre, true)}
-                                className={`pos-ingredient-card group relative flex flex-col items-center justify-between p-1.5 pt-1.5 pb-1 rounded-2xl overflow-hidden !transition-all !duration-200 select-none text-center h-[106px] sm:h-[112px] ${
-                                  isAgotado
-                                    ? '!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]'
-                                    : isSelected
-                                    ? '!bg-[#2c2211] !border-2 !border-amber-400 !ring-2 !ring-amber-400/60 !shadow-lg !shadow-amber-950/50 is-selected'
-                                    : '!bg-[#1c202a] !border !border-amber-600/50 hover:!border-amber-400 hover:!bg-[#26241c] hover:!shadow-md hover:!shadow-amber-950/30'
-                                }`}
-                              >
-                                {isSelected && (
-                                  <div className="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-amber-500 text-black flex items-center justify-center shadow-md animate-in zoom-in-75 !duration-150">
-                                    <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                  </div>
-                                )}
-                                {isAgotado && (
-                                  <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.2 rounded shadow">
-                                    Agotado
-                                  </span>
-                                )}
-                                <div className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden px-0.5">
-                                  {iconUrl ? (
-                                    <img
-                                      src={iconUrl}
-                                      alt={ing.nombre}
-                                      className="pos-ingredient-img w-full h-full object-contain filter drop-shadow-md"
-                                      loading="lazy"
-                                    />
-                                  ) : (
-                                    <Pizza className="w-10 h-10 text-amber-500/70 group-hover:text-amber-400 !transition-colors" />
-                                  )}
-                                </div>
-                                <div className="w-full shrink-0 flex flex-col items-center px-0.5 pb-0.5 z-10">
-                                  <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider leading-tight line-clamp-1 truncate w-full text-center !transition-colors ${
-                                    isSelected ? '!text-amber-200 font-bold' : 'text-amber-100/90 group-hover:text-amber-300'
-                                  }`}>
-                                    {ing.nombre.toUpperCase()}
-                                  </span>
-                                  {ing.esPrecioEspecial && (
-                                    <span className="text-[9px] text-amber-400 font-bold mt-0.5 leading-none">
-                                      +${getIngredientPrice(ing, duoPizza.size, true).toLocaleString('es-CL')}
-                                    </span>
-                                  )}
-                                </div>
-                              </button>
+                                name={ing.nombre}
+                                displayName={displayLabel}
+                                iconUrl={iconUrl}
+                                isAgotado={isAgotado}
+                                quantity={qty}
+                                variant="premium"
+                                compact
+                                onIncrement={() => changeHalfIngredient('half2', ing.nombre, true, 1)}
+                                onDecrement={() => changeHalfIngredient('half2', ing.nombre, true, -1)}
+                              />
                             )
                           })}
                         </div>
@@ -2266,58 +2042,24 @@ export default function PresentialSalesPage() {
                         {ingredientesSimples.map(ing => {
                           const stockInfo = ingredientsStockMap.get((ing.nombre || '').toLowerCase().trim())
                           const isAgotado = Boolean(stockInfo && !stockInfo.disponible)
-                          const isSelected = duoPizza.extraSimple.includes(ing.nombre)
+                          const qty = getIngredientCount(duoPizza.extraSimple, ing.nombre)
                           const iconUrl = getIngredientIconUrl(ing.nombre)
+                          const displayLabel = ing.esPrecioEspecial
+                            ? `${ing.nombre} (+$${getIngredientPrice(ing, duoPizza.size, false).toLocaleString('es-CL')})`
+                            : ing.nombre
 
                           return (
-                            <button
-                              type="button"
+                            <PosIngredientCard
                               key={`extra-s-${ing.id}`}
-                              disabled={isAgotado}
-                              onClick={() => toggleHalfIngredient('extra', ing.nombre, false)}
-                              className={`pos-ingredient-card group relative flex flex-col items-center justify-between p-1.5 pt-1.5 pb-1 rounded-2xl overflow-hidden !transition-all !duration-200 select-none text-center h-[116px] sm:h-[122px] ${
-                                isAgotado
-                                  ? '!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]'
-                                  : isSelected
-                                  ? '!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/50 !shadow-lg !shadow-pink-900/40 is-selected'
-                                  : '!bg-[#1c202a] !border !border-[#2e3444] hover:!border-gray-400 hover:!bg-[#242936] hover:!shadow-md'
-                              }`}
-                            >
-                              {isSelected && (
-                                <div className="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-pink-600 text-white flex items-center justify-center shadow-md animate-in zoom-in-75 !duration-150">
-                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                </div>
-                              )}
-                              {isAgotado && (
-                                <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.2 rounded shadow">
-                                  Agotado
-                                </span>
-                              )}
-                              <div className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden px-0.5">
-                                {iconUrl ? (
-                                  <img
-                                    src={iconUrl}
-                                    alt={ing.nombre}
-                                    className="pos-ingredient-img w-full h-full object-contain filter drop-shadow-md"
-                                    loading="lazy"
-                                  />
-                                ) : (
-                                  <Pizza className="w-12 h-12 text-gray-500 group-hover:text-pink-400 !transition-colors" />
-                                )}
-                              </div>
-                              <div className="w-full shrink-0 flex flex-col items-center px-0.5 pb-0.5 z-10">
-                                <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider leading-tight line-clamp-1 truncate w-full text-center !transition-colors ${
-                                  isSelected ? '!text-pink-200' : 'text-gray-200 group-hover:text-white'
-                                }`}>
-                                  {ing.nombre.toUpperCase()}
-                                </span>
-                                {ing.esPrecioEspecial && (
-                                  <span className="text-[9px] text-pink-400 font-bold mt-0.5 leading-none">
-                                    +${getIngredientPrice(ing, duoPizza.size, false).toLocaleString('es-CL')}
-                                  </span>
-                                )}
-                              </div>
-                            </button>
+                              name={ing.nombre}
+                              displayName={displayLabel}
+                              iconUrl={iconUrl}
+                              isAgotado={isAgotado}
+                              quantity={qty}
+                              variant="simple"
+                              onIncrement={() => changeHalfIngredient('extra', ing.nombre, false, 1)}
+                              onDecrement={() => changeHalfIngredient('extra', ing.nombre, false, -1)}
+                            />
                           )
                         })}
                       </div>
@@ -2343,58 +2085,24 @@ export default function PresentialSalesPage() {
                         {ingredientesPremium.map(ing => {
                           const stockInfo = ingredientsStockMap.get((ing.nombre || '').toLowerCase().trim())
                           const isAgotado = Boolean(stockInfo && !stockInfo.disponible)
-                          const isSelected = duoPizza.extraPremium.includes(ing.nombre)
+                          const qty = getIngredientCount(duoPizza.extraPremium, ing.nombre)
                           const iconUrl = getIngredientIconUrl(ing.nombre)
+                          const displayLabel = ing.esPrecioEspecial
+                            ? `${ing.nombre} (+$${getIngredientPrice(ing, duoPizza.size, true).toLocaleString('es-CL')})`
+                            : ing.nombre
 
                           return (
-                            <button
-                              type="button"
+                            <PosIngredientCard
                               key={`extra-p-${ing.id}`}
-                              disabled={isAgotado}
-                              onClick={() => toggleHalfIngredient('extra', ing.nombre, true)}
-                              className={`pos-ingredient-card group relative flex flex-col items-center justify-between p-1.5 pt-1.5 pb-1 rounded-2xl overflow-hidden !transition-all !duration-200 select-none text-center h-[116px] sm:h-[122px] ${
-                                isAgotado
-                                  ? '!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]'
-                                  : isSelected
-                                  ? '!bg-[#2c2211] !border-2 !border-amber-400 !ring-2 !ring-amber-400/60 !shadow-lg !shadow-amber-950/50 is-selected'
-                                  : '!bg-[#1c202a] !border !border-amber-600/50 hover:!border-amber-400 hover:!bg-[#26241c] hover:!shadow-md hover:!shadow-amber-950/30'
-                              }`}
-                            >
-                              {isSelected && (
-                                <div className="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-amber-500 text-black flex items-center justify-center shadow-md animate-in zoom-in-75 !duration-150">
-                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                </div>
-                              )}
-                              {isAgotado && (
-                                <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.2 rounded shadow">
-                                  Agotado
-                                </span>
-                              )}
-                              <div className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden px-0.5">
-                                {iconUrl ? (
-                                  <img
-                                    src={iconUrl}
-                                    alt={ing.nombre}
-                                    className="pos-ingredient-img w-full h-full object-contain filter drop-shadow-md"
-                                    loading="lazy"
-                                  />
-                                ) : (
-                                  <Pizza className="w-12 h-12 text-amber-500/70 group-hover:text-amber-400 !transition-colors" />
-                                )}
-                              </div>
-                              <div className="w-full shrink-0 flex flex-col items-center px-0.5 pb-0.5 z-10">
-                                <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider leading-tight line-clamp-1 truncate w-full text-center !transition-colors ${
-                                  isSelected ? '!text-amber-200 font-bold' : 'text-amber-100/90 group-hover:text-amber-300'
-                                }`}>
-                                  {ing.nombre.toUpperCase()}
-                                </span>
-                                {ing.esPrecioEspecial && (
-                                  <span className="text-[9px] text-amber-400 font-bold mt-0.5 leading-none">
-                                    +${getIngredientPrice(ing, duoPizza.size, true).toLocaleString('es-CL')}
-                                  </span>
-                                )}
-                              </div>
-                            </button>
+                              name={ing.nombre}
+                              displayName={displayLabel}
+                              iconUrl={iconUrl}
+                              isAgotado={isAgotado}
+                              quantity={qty}
+                              variant="premium"
+                              onIncrement={() => changeHalfIngredient('extra', ing.nombre, true, 1)}
+                              onDecrement={() => changeHalfIngredient('extra', ing.nombre, true, -1)}
+                            />
                           )
                         })}
                       </div>
@@ -2959,67 +2667,24 @@ export default function PresentialSalesPage() {
                   {ingredientesSimples.map(ing => {
                     const stockInfo = ingredientsStockMap.get((ing.nombre || '').toLowerCase().trim())
                     const isAgotado = Boolean(stockInfo && !stockInfo.disponible)
-                    const isSelected = pizzaConfig.simpleIngredients.includes(ing.nombre)
+                    const qty = getIngredientCount(pizzaConfig.simpleIngredients, ing.nombre)
                     const iconUrl = getIngredientIconUrl(ing.nombre)
+                    const displayLabel = ing.esPrecioEspecial
+                      ? `${ing.nombre} (+$${getIngredientPrice(ing, pizzaConfig.size, false).toLocaleString('es-CL')})`
+                      : ing.nombre
 
                     return (
-                      <button
-                        type="button"
+                      <PosIngredientCard
                         key={ing.id}
-                        disabled={isAgotado}
-                        onClick={() => toggleIngredientConfig(ing.nombre, false)}
-                        className={`pos-ingredient-card group relative flex flex-col items-center justify-between p-1.5 pt-1.5 pb-1 rounded-2xl overflow-hidden !transition-all !duration-200 select-none text-center h-[116px] sm:h-[122px] ${
-                          isAgotado
-                            ? '!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]'
-                            : isSelected
-                            ? '!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/50 !shadow-lg !shadow-pink-900/40 is-selected'
-                            : '!bg-[#1c202a] !border !border-[#2e3444] hover:!border-gray-400 hover:!bg-[#242936] hover:!shadow-md'
-                        }`}
-                      >
-                        {/* Indicador de Selección con Check */}
-                        {isSelected && (
-                          <div className="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-pink-600 text-white flex items-center justify-center shadow-md animate-in zoom-in-75 !duration-150">
-                            <Check className="w-2.5 h-2.5 stroke-[3]" />
-                          </div>
-                        )}
-
-                        {/* Badge de Agotado */}
-                        {isAgotado && (
-                          <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.2 rounded shadow">
-                            Agotado
-                          </span>
-                        )}
-
-                        {/* Imagen del Ingrediente */}
-                        <div className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden px-0.5">
-                          {iconUrl ? (
-                            <img
-                              src={iconUrl}
-                              alt={ing.nombre}
-                              className="pos-ingredient-img w-full h-full object-contain filter drop-shadow-md"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <Pizza className="w-12 h-12 text-gray-500 group-hover:text-pink-400 !transition-colors" />
-                          )}
-                        </div>
-
-                        {/* Nombre del Ingrediente */}
-                        <div className="w-full shrink-0 flex flex-col items-center px-1 pb-0.5 z-10">
-                          <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider leading-tight line-clamp-1 truncate w-full text-center !transition-colors ${
-                            isSelected 
-                              ? '!text-pink-200' 
-                              : 'text-gray-200 group-hover:text-white'
-                          }`}>
-                            {ing.nombre.toUpperCase()}
-                          </span>
-                          {ing.esPrecioEspecial && (
-                            <span className="text-[10px] sm:text-[11px] text-pink-400 font-extrabold mt-0.5 leading-none">
-                              +${getIngredientPrice(ing, pizzaConfig.size, false).toLocaleString('es-CL')}
-                            </span>
-                          )}
-                        </div>
-                      </button>
+                        name={ing.nombre}
+                        displayName={displayLabel}
+                        iconUrl={iconUrl}
+                        isAgotado={isAgotado}
+                        quantity={qty}
+                        variant="simple"
+                        onIncrement={() => changeIngredientConfig(ing.nombre, false, 1)}
+                        onDecrement={() => changeIngredientConfig(ing.nombre, false, -1)}
+                      />
                     )
                   })}
                 </div>
@@ -3044,67 +2709,24 @@ export default function PresentialSalesPage() {
                   {ingredientesPremium.map(ing => {
                     const stockInfo = ingredientsStockMap.get((ing.nombre || '').toLowerCase().trim())
                     const isAgotado = Boolean(stockInfo && !stockInfo.disponible)
-                    const isSelected = pizzaConfig.premiumIngredients.includes(ing.nombre)
+                    const qty = getIngredientCount(pizzaConfig.premiumIngredients, ing.nombre)
                     const iconUrl = getIngredientIconUrl(ing.nombre)
+                    const displayLabel = ing.esPrecioEspecial
+                      ? `${ing.nombre} (+$${getIngredientPrice(ing, pizzaConfig.size, true).toLocaleString('es-CL')})`
+                      : ing.nombre
 
                     return (
-                      <button
-                        type="button"
+                      <PosIngredientCard
                         key={ing.id}
-                        disabled={isAgotado}
-                        onClick={() => toggleIngredientConfig(ing.nombre, true)}
-                        className={`pos-ingredient-card group relative flex flex-col items-center justify-between p-1.5 pt-1.5 pb-1 rounded-2xl overflow-hidden !transition-all !duration-200 select-none text-center h-[116px] sm:h-[122px] ${
-                          isAgotado
-                            ? '!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]'
-                            : isSelected
-                            ? '!bg-[#2c2211] !border-2 !border-amber-400 !ring-2 !ring-amber-400/60 !shadow-lg !shadow-amber-950/50 is-selected'
-                            : '!bg-[#1c202a] !border !border-amber-600/50 hover:!border-amber-400 hover:!bg-[#26241c] hover:!shadow-md hover:!shadow-amber-950/30'
-                        }`}
-                      >
-                        {/* Indicador de Selección con Check Dorado */}
-                        {isSelected && (
-                          <div className="absolute top-1.5 right-1.5 z-10 w-4 h-4 rounded-full bg-amber-500 text-black flex items-center justify-center shadow-md animate-in zoom-in-75 !duration-150">
-                            <Check className="w-2.5 h-2.5 stroke-[3]" />
-                          </div>
-                        )}
-
-                        {/* Badge de Agotado */}
-                        {isAgotado && (
-                          <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.2 rounded shadow">
-                            Agotado
-                          </span>
-                        )}
-
-                        {/* Imagen del Ingrediente */}
-                        <div className="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden px-0.5">
-                          {iconUrl ? (
-                            <img
-                              src={iconUrl}
-                              alt={ing.nombre}
-                              className="pos-ingredient-img w-full h-full object-contain filter drop-shadow-md"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <Pizza className="w-12 h-12 text-amber-500/70 group-hover:text-amber-400 !transition-colors" />
-                          )}
-                        </div>
-
-                        {/* Nombre del Ingrediente */}
-                        <div className="w-full shrink-0 flex flex-col items-center px-1 pb-0.5 z-10">
-                          <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider leading-tight line-clamp-1 truncate w-full text-center !transition-colors ${
-                            isSelected 
-                              ? '!text-amber-200 font-bold' 
-                              : 'text-amber-100/90 group-hover:text-amber-300'
-                          }`}>
-                            {ing.nombre.toUpperCase()}
-                          </span>
-                          {ing.esPrecioEspecial && (
-                            <span className="text-[10px] sm:text-[11px] text-amber-400 font-extrabold mt-0.5 leading-none">
-                              +${getIngredientPrice(ing, pizzaConfig.size, true).toLocaleString('es-CL')}
-                            </span>
-                          )}
-                        </div>
-                      </button>
+                        name={ing.nombre}
+                        displayName={displayLabel}
+                        iconUrl={iconUrl}
+                        isAgotado={isAgotado}
+                        quantity={qty}
+                        variant="premium"
+                        onIncrement={() => changeIngredientConfig(ing.nombre, true, 1)}
+                        onDecrement={() => changeIngredientConfig(ing.nombre, true, -1)}
+                      />
                     )
                   })}
                 </div>

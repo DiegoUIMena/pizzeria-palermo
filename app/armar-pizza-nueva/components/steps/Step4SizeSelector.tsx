@@ -35,7 +35,7 @@ export function Step4SizeSelector({
       .trim();
   };
 
-  // Verificar si el tamaño Mediana está disponible
+  // Verificar si el tamaño Mediana está disponible (dinámico según catálogo/receta)
   const medianaDisponible = useMemo(() => {
     // Si es personalizada, siempre está disponible
     if (baseType === 'custom') return true;
@@ -43,23 +43,16 @@ export function Step4SizeSelector({
     // Si no hay variedad seleccionada, permitir ambos tamaños
     if (!variety) return true;
 
-    // Pizzas que SOLO están disponibles en tamaño Familiar (Mediana deshabilitada)
+    const pizzas = isDuo ? pizzasParaDuo : pizzasParaNormal;
     const nombreNormalizado = normalizeText(variety);
-    const pizzasSoloFamiliar = [
-      '4 estaciones',
-      'cuatro estaciones',
-      'entre rios',
-      'entre ríos',
-      'sevillana',
-      'gaucha'
-    ];
+    const pizzaEncontrada = pizzas.find(
+      (p) => p.nombre === variety || normalizeText(p.nombre) === nombreNormalizado
+    );
 
-    // Si la pizza está en la lista, Mediana NO está disponible
-    const soloFamiliar = pizzasSoloFamiliar.some(pizza => nombreNormalizado.includes(pizza));
-    if (soloFamiliar) return false;
+    if (!pizzaEncontrada) return true;
 
-    return true;
-  }, [variety, baseType]);
+    return pizzaEncontrada.disponibleMediana !== false;
+  }, [variety, baseType, isDuo, pizzasParaNormal, pizzasParaDuo]);
 
   // Verificar si el tamaño familiar está disponible
   const familiarDisponible = useMemo(() => {

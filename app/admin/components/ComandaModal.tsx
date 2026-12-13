@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Printer, CheckCircle2 } from "lucide-react"
 import { formatComandaItemName, formatComandaHalfLabel } from "@/lib/comanda-format"
+import { formatIngredientsList } from "@/lib/ingredient-portions"
 
 export function getSpecialOrderNote(notas?: string): string {
   if (!notas || typeof notas !== 'string') return ''
@@ -286,12 +287,12 @@ export default function ComandaModal({ open, onOpenChange, pedido }: ComandaModa
                 }
                 const isDuo = item.pizzaType === 'duo' || Boolean(item.half1 || item.half2)
                 const half1Extras = [
-                  ...(item.half1?.simpleIngredients || []),
-                  ...(item.half1?.premiumIngredients || []),
+                  ...formatIngredientsList(item.half1?.simpleIngredients),
+                  ...formatIngredientsList(item.half1?.premiumIngredients),
                 ]
                 const half2Extras = [
-                  ...(item.half2?.simpleIngredients || []),
-                  ...(item.half2?.premiumIngredients || []),
+                  ...formatIngredientsList(item.half2?.simpleIngredients),
+                  ...formatIngredientsList(item.half2?.premiumIngredients),
                 ]
                 const displayName = formatComandaItemName(item.nombre, isDuo)
 
@@ -319,8 +320,8 @@ export default function ComandaModal({ open, onOpenChange, pedido }: ComandaModa
                     : (Array.isArray(item.premiumIngredients) ? item.premiumIngredients.filter((ex: string) => !h1Raw.includes(ex) && !h2Raw.includes(ex)) : [])
 
                   const todaLaPizzaExtras = [
-                    ...rawExtraSimple.map((ex: string) => `+ ${ex}`),
-                    ...rawExtraPremium.map((ex: string) => `+ ${ex}`),
+                    ...formatIngredientsList(rawExtraSimple).map((ex: string) => `+ ${ex}`),
+                    ...formatIngredientsList(rawExtraPremium).map((ex: string) => `+ ${ex}`),
                   ]
                   if (todaLaPizzaExtras.length) {
                     detalles.push('\u00A0')
@@ -329,10 +330,10 @@ export default function ComandaModal({ open, onOpenChange, pedido }: ComandaModa
                   }
                 } else {
                   if (item.ingredients && item.ingredients.length) {
-                    detalles.push(...item.ingredients.map((i: string) => `+ ${i}`))
+                    detalles.push(...formatIngredientsList(item.ingredients).map((i: string) => `+ ${i}`))
                   }
                   if (item.premiumIngredients && item.premiumIngredients.length) {
-                    detalles.push(...item.premiumIngredients.map((i: string) => `+ ${i}`))
+                    detalles.push(...formatIngredientsList(item.premiumIngredients).map((i: string) => `+ ${i}`))
                   }
                 }
 
