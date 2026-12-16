@@ -138,7 +138,7 @@ export default function PrivacidadPage() {
                 Los usuarios podrán ejercer sus derechos o realizar consultas relacionadas con esta Política mediante los canales oficiales de atención publicados en el sitio web.
               </p>
               <p className="mb-3 font-semibold text-gray-900 dark:text-white">
-                Correo electrónico: <a href="mailto:contacto@palermopizzas.cl" className="text-pink-600 dark:text-pink-400 hover:underline">contacto@palermopizzas.cl</a>
+                Formulario de contacto: <Link href="/contacto" className="text-pink-600 dark:text-pink-400 hover:underline">Contacto</Link>
               </p>
               <p>
                 Palermo Pizzas podrá actualizar esta información cuando resulte necesario sin que ello implique una modificación sustancial de la presente Política.
@@ -687,7 +687,7 @@ export default function PrivacidadPage() {
                 Para consultas relacionadas con esta Política de Privacidad o con el tratamiento de datos personales, los usuarios podrán comunicarse mediante los canales oficiales publicados por Palermo Pizzas.
               </p>
               <p className="mb-3 font-semibold text-gray-900 dark:text-white">
-                Correo electrónico: <a href="mailto:contacto@palermopizzas.cl" className="text-pink-600 dark:text-pink-400 hover:underline">contacto@palermopizzas.cl</a>
+                Formulario de contacto: <Link href="/contacto" className="text-pink-600 dark:text-pink-400 hover:underline">Contacto</Link>
               </p>
               <p>
                 En caso de modificarse dichos canales, Palermo Pizzas actualizará oportunamente la información publicada en su sitio web.
@@ -723,7 +723,7 @@ export default function PrivacidadPage() {
           <div className="mt-12 pt-6 border-t border-gray-100 dark:border-gray-800 text-center text-xs sm:text-sm text-gray-500 dark:text-gray-400">
             <p>© {new Date().getFullYear()} Palermo Pizzas. Todos los derechos reservados.</p>
             <p className="mt-1">
-              Si tiene dudas sobre esta política, por favor comuníquese a través de nuestro correo de soporte <a href="mailto:contacto@palermopizzas.cl" className="text-pink-600 dark:text-pink-400 hover:underline">contacto@palermopizzas.cl</a> o al WhatsApp <a href="https://wa.me/56971995481" target="_blank" rel="noopener noreferrer" className="text-pink-600 dark:text-pink-400 hover:underline">+56 9 7199 5481</a>.
+              Si tiene dudas sobre esta política, por favor comuníquese a través de nuestra página de <Link href="/contacto" className="text-pink-600 dark:text-pink-400 hover:underline">Contacto</Link> o al WhatsApp <a href="https://wa.me/56971995481" target="_blank" rel="noopener noreferrer" className="text-pink-600 dark:text-pink-400 hover:underline">+56 9 7199 5481</a>.
             </p>
           </div>
         </article>

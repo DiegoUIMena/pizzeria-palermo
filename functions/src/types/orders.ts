@@ -45,7 +45,7 @@ export interface OrderAddress {
   lng?: number;
 }
 
-export type PaymentProviderType = 'webpay' | 'khipu' | 'mercadopago';
+export type PaymentProviderType = 'khipu' | 'mercadopago';
 
 export type PaymentStatus = 
   | 'pending'      // Pago creado, esperando acción del cliente
@@ -58,7 +58,7 @@ export type PaymentStatus =
 
 export interface PaymentDetails {
   provider: PaymentProviderType;
-  providerPaymentId: string;       // ID entregado por la pasarela (ej. token de Webpay, paymentId de Khipu)
+  providerPaymentId: string;       // ID entregado por la pasarela (ej. paymentId de Mercado Pago o Khipu)
   paymentReference: string;        // Identificador interno propio del sistema (UUID/Correlativo)
   providerStatus: string;          // Estado nativo retornado por el proveedor
   updatedAt: string;               // Timestamp en formato ISO
@@ -79,7 +79,7 @@ export interface CreateOrderData {
   tipoEntrega: "Delivery" | "Retiro";
   direccion?: OrderAddress;
   items: OrderItem[];
-  metodoPago: "Efectivo" | "Mercado Pago" | "Webpay Plus" | "Transferencia" | "Tarjeta" | "Por Pagar" | string;
+  metodoPago: "Efectivo" | "Mercado Pago" | "Transferencia" | "Tarjeta" | "Por Pagar" | string;
   isKhipu?: boolean;
   paymentDetails?: {
     cashAmount?: number;
@@ -115,10 +115,10 @@ export interface Order extends CreateOrderData {
   inventoryProcessed?: boolean;
   inventoryStatus?: "pending" | "processed" | "failed" | "reverted" | "cancelled_before_processing";
   guestCheckout?: {
-    webpayTokenHash?: string;
-    webpayTokenExpiresAt?: string;
-    webpayInitAttempts?: number;
-    webpayTokenCreatedAt?: string;
+    paymentTokenHash?: string;
+    paymentTokenExpiresAt?: string;
+    paymentInitAttempts?: number;
+    paymentTokenCreatedAt?: string;
     lastFailedAttemptAt?: string;
     lastSuccessfulInitAt?: string;
   };

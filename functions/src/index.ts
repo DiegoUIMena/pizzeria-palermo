@@ -23,6 +23,7 @@ if (!admin.apps.length) {
 }
 
 import {onCall, HttpsError, onRequest} from "firebase-functions/v2/https";
+import {onDocumentUpdated} from "firebase-functions/v2/firestore";
 import {onSchedule} from "firebase-functions/v2/scheduler";
 import * as logger from "firebase-functions/logger";
 import * as crypto from "crypto";
@@ -41,24 +42,18 @@ import {
   calculateOrderTotal,
 } from "./services/pricing.service";
 import {
-  refundWebpayTransaction,
-} from "./services/webpay.service";
-import {
   sendWelcomeEmail,
-  sendRefundNotificationEmail,
   sendDriverSettlementEmail,
 } from "./services/email.service";
 import {
   sendWelcomeWhatsApp,
-  sendRefundNotificationWhatsApp,
   sendOrderReadyNotificationWhatsApp,
   sendCustomWhatsAppMessage,
   isValidPhoneNumber,
 } from "./services/whatsapp.service";
 import {CreateOrderData} from "./types/orders";
-import {addPointsToUser} from "./utils/points-system";
+import {addPointsToUser, getPointsEligibleAmount, shouldAwardPointsForOrder} from "./utils/points-system";
 import { OrderProcessingService } from "./services/order.service";
-import { WebpayProvider } from "./services/payment/webpay-provider";
 import { KhipuProvider } from "./services/payment/khipu-provider";
 import {
   MercadoPagoProvider,
@@ -66,9 +61,8 @@ import {
 } from "./services/payment/mercadopago-provider";
 
 
-const GUEST_WEBPAY_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutos para validar vouchers
+const GUEST_PAYMENT_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutos para validar pagos de invitados
 const GUEST_TRACKING_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas para seguimiento de pedido invitado
-const GUEST_WEBPAY_MAX_INIT_ATTEMPTS = 3;
 const ACTIVE_GUEST_TRACKING_STATUSES = new Set([
   "Pago Pendiente",
   "Pendiente",
@@ -82,11 +76,6 @@ const RATE_LIMIT_CONFIG = {
     windowMs: 10 * 60 * 1000,
     maxRequests: 12,
     blockMs: 15 * 60 * 1000,
-  },
-  initWebpayTransaction: {
-    windowMs: 10 * 60 * 1000,
-    maxRequests: 8,
-    blockMs: 20 * 60 * 1000,
   },
   processMercadoPagoPayment: {
     windowMs: 10 * 60 * 1000,
@@ -426,7 +415,7 @@ export const createOrder = onCall(async (request) => {
   const isGuestOrder = orderData?.customerType === "guest";
   const guestAccessToken = isGuestOrder ? crypto.randomBytes(32).toString("hex") : undefined;
   const guestAccessTokenHash = guestAccessToken ? hashGuestAccessToken(guestAccessToken) : undefined;
-  const guestTokenExpiresAt = guestAccessToken ? new Date(Date.now() + GUEST_WEBPAY_TOKEN_TTL_MS).toISOString() : undefined;
+  const guestTokenExpiresAt = guestAccessToken ? new Date(Date.now() + GUEST_PAYMENT_TOKEN_TTL_MS).toISOString() : undefined;
   const guestTrackingToken = isGuestOrder ? crypto.randomBytes(32).toString("hex") : undefined;
   const guestTrackingTokenHash = guestTrackingToken ? hashGuestAccessToken(guestTrackingToken) : undefined;
   const guestTrackingTokenExpiresAt = guestTrackingToken ? new Date(Date.now() + GUEST_TRACKING_TOKEN_TTL_MS).toISOString() : undefined;
@@ -635,10 +624,9 @@ export const createOrder = onCall(async (request) => {
         }
       }
 
-      // 7. Determinar el estado inicial según el método de pago (Mercado Pago, Webpay y Khipu son pasarelas en línea)
+      // 7. Determinar el estado inicial según el método de pago (Mercado Pago y Khipu son pasarelas en línea)
       const isOnlinePayment = ((orderData as any).orderChannel !== "POS") && (
         orderData.metodoPago === "Mercado Pago" ||
-        orderData.metodoPago === "Webpay Plus" ||
         (orderData.metodoPago === "Transferencia" && orderData.isKhipu === true)
       );
 
@@ -685,10 +673,10 @@ export const createOrder = onCall(async (request) => {
         customerType: isGuestOrder ? "guest" : "registered",
         ...(isGuestOrder && {
           guestCheckout: {
-            webpayTokenHash: guestAccessTokenHash,
-            webpayTokenExpiresAt: guestTokenExpiresAt,
-            webpayInitAttempts: 0,
-            webpayTokenCreatedAt: now.toISOString(),
+            paymentTokenHash: guestAccessTokenHash,
+            paymentTokenExpiresAt: guestTokenExpiresAt,
+            paymentInitAttempts: 0,
+            paymentTokenCreatedAt: now.toISOString(),
             trackingTokenHash: guestTrackingTokenHash,
             trackingTokenExpiresAt: guestTrackingTokenExpiresAt,
           }
@@ -924,49 +912,42 @@ export const updateOrderStatus = onCall(async (request) => {
       logger.info("✅ Inventario consumido exitosamente");
     }
 
-    // ✅ SUMAR PUNTOS para órdenes NO Webpay cuando se ACEPTAN (para cash/transfer/etc)
-    // Si es Webpay, los puntos ya se sumaron en confirmWebpayTransaction
-    // Solo sumamos puntos si:
-    // 1. El nuevo estado es "En preparación"
-    // 2. No es una orden Webpay
-    // 3. Es un cliente registrado (no guest)
-    // 4. Los puntos aún no han sido sumados
+    // ✅ SUMAR PUNTOS según regla de negocio por método de pago y tipo de entrega:
+    // - Transferencia / Tarjeta: cuando el pago es confirmado
+    // - Efectivo presencial / retiro: cuando es confirmado como pagado en local (paymentStatus === "paid")
+    // - Efectivo delivery: cuando el pedido pasa a "Entregado"
     if (
-      newStatus === "En preparación" &&
-      !orderData?.webpay?.token &&
-      orderData?.userId &&
-      orderData?.customerType !== 'guest' &&
-      !orderData?.pointsAdded
+      orderData &&
+      shouldAwardPointsForOrder(orderData, newStatus)
     ) {
-      logger.info("💰 Sumando puntos para orden de cash/transfer", {
+      const pointsEligibleAmount = getPointsEligibleAmount(orderData);
+      logger.info("💰 Sumando puntos en updateOrderStatus (sin delivery)", {
         orderId,
         userId: orderData.userId,
-        orderTotal: orderData.total
+        newStatus,
+        metodoPago: orderData.metodoPago,
+        tipoEntrega: orderData.tipoEntrega,
+        paymentStatus: orderData.paymentStatus,
+        orderTotal: orderData.total,
+        pointsEligibleAmount,
       });
 
       try {
-        await addPointsToUser(orderData.userId, orderData.total, orderId);
+        await addPointsToUser(orderData.userId, pointsEligibleAmount, orderId);
         updates["pointsAdded"] = true;
         updates["pointsAddedAt"] = new Date().toISOString();
-        logger.info("✅ Puntos sumados exitosamente para orden cash/transfer", {
+        logger.info("✅ Puntos sumados exitosamente en updateOrderStatus", {
           orderId,
           userId: orderData.userId
         });
       } catch (pointsError) {
         logger.error("❌ Error sumando puntos (no crítico):", pointsError);
-        // No lanzamos error porque el admin ya aceptó la orden
       }
     }
 
-    // ✅ MARCAR VOUCHER COMO USADO para órdenes NO Webpay (transferencia/efectivo)
-    // Solo marcamos el voucher si:
-    // 1. El nuevo estado es "En preparación"
-    // 2. No es una orden Webpay
-    // 3. Es un cliente registrado (no guest)
-    // 4. Tiene un voucherId asociado y no ha sido procesado aún
+    // ✅ MARCAR VOUCHER COMO USADO para órdenes de transferencia/efectivo
     if (
       newStatus === "En preparación" &&
-      !orderData?.webpay?.token &&
       orderData?.userId &&
       orderData?.voucherId &&
       !orderData?.voucherProcessed
@@ -1049,62 +1030,6 @@ export const updateOrderStatus = onCall(async (request) => {
       logger.info("✅ Inventario restaurado por cancelación de pedido", {orderId});
     }
 
-    // Al cancelar un pedido pagado CON WEBPAY, ejecutar reembolso antes de cambiar estado
-    if (
-      newStatus === "Cancelado" && 
-      orderData?.paymentStatus === "paid" &&
-      orderData?.webpay?.token // ✅ SOLO reembolsar si fue pagado con Webpay
-    ) {
-      // Ejecutar reembolso
-      // (Solo admin puede cancelar)
-      try {
-        const {refundType, response} = await refundWebpayTransaction(
-          orderData.webpay.token,
-          orderData.orderNumber.toString(),
-          orderData.webpay.amount || orderData.total
-        );
-        updates["webpay.refund"] = {
-          refundType,
-          response,
-          refundedAt: new Date().toISOString(),
-          refundedBy: request.auth.uid,
-        };
-        updates["paymentStatus"] = "refunded";
-
-        // 📧 ENVIAR NOTIFICACIÓN DE REEMBOLSO AL CLIENTE
-        if (orderData.cliente?.email && orderData.cliente?.nombre) {
-          // Enviar email de reembolso (no bloqueante)
-          sendRefundNotificationEmail(
-            orderData.cliente.email,
-            orderData.cliente.nombre,
-            orderData.orderNumber,
-            orderData.total,
-            orderData.webpay.token,
-            refundType
-          ).catch((err) => {
-            logger.error("Error enviando email de reembolso:", err);
-          });
-
-          // Enviar WhatsApp de reembolso (no bloqueante)
-          if (orderData.cliente?.telefono && isValidPhoneNumber(orderData.cliente.telefono)) {
-            sendRefundNotificationWhatsApp(
-              orderData.cliente.telefono,
-              orderData.cliente.nombre,
-              orderData.orderNumber,
-              orderData.total,
-              orderData.webpay.token,
-              refundType
-            ).catch((err) => {
-              logger.error("Error enviando WhatsApp de reembolso:", err);
-            });
-          }
-        }
-      } catch (error) {
-        const errMsg = error instanceof Error ? error.message : String(error);
-        throw new HttpsError("internal", "Error al reembolsar: " + errMsg);
-      }
-    }
-
     await orderRef.update(updates);
 
     const tipoEntrega = orderData?.tipoEntrega === "Delivery" ? "Delivery" : "Retiro";
@@ -1141,343 +1066,6 @@ export const updateOrderStatus = onCall(async (request) => {
       "internal",
       "Error al actualizar el pedido: " + errMsg
     );
-  }
-});
-
-// ==================================================
-// FUNCTION 4: Iniciar Transacción Webpay Plus
-// ==================================================
-export const initWebpayTransaction = onCall(async (request) => {
-  await enforceIpRateLimit(request, "initWebpayTransaction");
-
-  const {orderId, returnUrl, guestAccessToken} = request.data;
-  const isAuthenticatedRequest = !!request.auth?.uid;
-
-  logger.info("initWebpayTransaction called", {
-    orderId,
-    userId: request.auth?.uid || null,
-    isAuthenticatedRequest,
-  });
-
-  // 2. Validar parámetros
-  if (!orderId || !returnUrl) {
-    throw new HttpsError(
-      "invalid-argument",
-      "orderId y returnUrl son requeridos"
-    );
-  }
-
-  if (!isValidReturnUrl(returnUrl)) {
-    throw new HttpsError("invalid-argument", "returnUrl inválida");
-  }
-
-  try {
-    const db = admin.firestore();
-
-    // 3. Verificar que el pedido existe y pertenece al usuario
-    const orderRef = db.collection("orders").doc(orderId);
-    const orderDoc = await orderRef.get();
-
-    if (!orderDoc.exists) {
-      throw new HttpsError("not-found", "Pedido no encontrado");
-    }
-
-    const orderData = orderDoc.data();
-
-    if (!orderData) {
-      throw new HttpsError("not-found", "Pedido no encontrado");
-    }
-
-    const isGuestOrder = orderData.customerType === "guest";
-
-    if (isAuthenticatedRequest) {
-      if (orderData.userId !== request.auth?.uid) {
-        throw new HttpsError(
-          "permission-denied",
-          "No tienes permiso para pagar este pedido"
-        );
-      }
-    } else {
-      if (!isGuestOrder) {
-        throw new HttpsError("unauthenticated", "Usuario no autenticado");
-      }
-
-      const guestCheckout = orderData.guestCheckout || {};
-      const attempts = Number(guestCheckout.webpayInitAttempts || 0);
-
-      if (attempts >= GUEST_WEBPAY_MAX_INIT_ATTEMPTS) {
-        throw new HttpsError(
-          "resource-exhausted",
-          "Se alcanzó el máximo de intentos para iniciar pago"
-        );
-      }
-
-      if (!guestAccessToken || typeof guestAccessToken !== "string") {
-        await orderRef.update({
-          "guestCheckout.webpayInitAttempts": admin.firestore.FieldValue.increment(1),
-          "guestCheckout.lastFailedAttemptAt": new Date().toISOString(),
-        });
-        throw new HttpsError("permission-denied", "Token de acceso inválido");
-      }
-
-      const tokenExpiresAt = guestCheckout.webpayTokenExpiresAt;
-      const tokenHash = guestCheckout.webpayTokenHash;
-
-      if (!tokenExpiresAt || !tokenHash) {
-        throw new HttpsError("permission-denied", "Checkout invitado no válido");
-      }
-
-      const isExpired = Date.now() > new Date(tokenExpiresAt).getTime();
-      if (isExpired) {
-        throw new HttpsError("permission-denied", "Token de invitado expirado");
-      }
-
-      const receivedHash = hashGuestAccessToken(guestAccessToken);
-      const isValidToken = safeCompareHash(receivedHash, tokenHash);
-
-      if (!isValidToken) {
-        await orderRef.update({
-          "guestCheckout.webpayInitAttempts": admin.firestore.FieldValue.increment(1),
-          "guestCheckout.lastFailedAttemptAt": new Date().toISOString(),
-        });
-        throw new HttpsError("permission-denied", "Token de acceso inválido");
-      }
-    }
-
-    // 4. Verificar que el pedido no esté ya pagado
-    if (orderData.paymentStatus === "paid") {
-      throw new HttpsError(
-        "failed-precondition",
-        "Este pedido ya fue pagado"
-      );
-    }
-
-    if (orderData.webpay?.status === "pending" && orderData.webpay?.token) {
-      throw new HttpsError(
-        "failed-precondition",
-        "Ya existe una transacción Webpay en curso para este pedido"
-      );
-    }
-
-    // 5. Crear transacción con Webpay
-    const buyOrder = orderData.orderNumber.toString();
-    const amountToCharge = Math.round(Number(orderData.total || 0));
-
-    if (!Number.isFinite(amountToCharge) || amountToCharge <= 0) {
-      throw new HttpsError("failed-precondition", "Monto de pedido inválido");
-    }
-
-    const provider = new WebpayProvider();
-    const paymentReference = buyOrder;
-    const transaction = await provider.createPayment(
-      orderId,
-      amountToCharge,
-      returnUrl,
-      paymentReference
-    );
-
-    // 6. Guardar información de la transacción en el pedido
-    const now = new Date();
-    const webpayUpdate: Record<string, any> = {
-      "webpay.token": transaction.providerPaymentId,
-      "webpay.status": "pending",
-      "webpay.createdAt": admin.firestore.FieldValue.serverTimestamp(),
-      paymentStatus: "pending",
-      paymentDetailsData: {
-        provider: "webpay",
-        providerPaymentId: transaction.providerPaymentId,
-        paymentReference,
-        providerStatus: "INITIALIZED",
-        updatedAt: now.toISOString(),
-        paymentExpiresAt: new Date(now.getTime() + GUEST_WEBPAY_TOKEN_TTL_MS).toISOString()
-      }
-    };
-
-    if (isGuestOrder) {
-      webpayUpdate["guestCheckout.webpayInitAttempts"] = admin.firestore.FieldValue.increment(1);
-      webpayUpdate["guestCheckout.lastSuccessfulInitAt"] = new Date().toISOString();
-    }
-
-    await orderRef.update(webpayUpdate);
-
-    logger.info("Webpay transaction created with new provider structure", {
-      orderId,
-      token: transaction.providerPaymentId,
-    });
-
-    return {
-      success: true,
-      token: transaction.providerPaymentId,
-      url: transaction.redirectUrl,
-    };
-  } catch (error) {
-    logger.error("Error creating Webpay transaction:", error);
-
-    if (error instanceof HttpsError) {
-      throw error;
-    }
-
-    throw new HttpsError(
-      "internal",
-      "Error al iniciar transacción con Webpay"
-    );
-  }
-});
-
-// ==================================================
-// FUNCTION: Cancelar Transacción Webpay Plus (Abortada por el usuario)
-// ==================================================
-export const cancelWebpayTransaction = onCall(async (request) => {
-  const { token, orderId } = request.data;
-
-  logger.info("cancelWebpayTransaction called", { token, orderId });
-
-  if (!token || !orderId) {
-    throw new HttpsError("invalid-argument", "Token y orderId son requeridos");
-  }
-
-  try {
-    const db = admin.firestore();
-    const orderRef = db.collection("orders").doc(orderId);
-    
-    await db.runTransaction(async (transaction) => {
-      const orderDoc = await transaction.get(orderRef);
-
-      if (!orderDoc.exists) {
-        throw new HttpsError("not-found", "Pedido no encontrado");
-      }
-
-      const orderData = orderDoc.data();
-
-      // Verificar que este sea realmente el pedido correspondiente al token (medida de seguridad)
-      if (orderData?.webpay?.token !== token) {
-        logger.warn("Intento de cancelar un pedido con un token que no coincide", {
-          expectedToken: orderData?.webpay?.token,
-          receivedToken: token,
-          orderId
-        });
-        throw new HttpsError("permission-denied", "Token no coincide con el pedido");
-      }
-
-      // Si el pedido ya está pagado o cancelado, no hacemos nada
-      if (orderData?.paymentStatus === "paid" || orderData?.estado === "Cancelado") {
-        logger.info("El pedido ya está pagado o cancelado, ignorando", { orderId, estado: orderData?.estado });
-        return;
-      }
-
-      const now = new Date();
-      
-      // Marcar como cancelado
-      transaction.update(orderRef, {
-        "webpay.status": "aborted",
-        "webpay.canceledAt": now.toISOString(),
-        paymentStatus: "failed",
-        estado: "Cancelado",
-        cancelReason: "Cancelado por el usuario en pasarela de pago",
-        canceledAt: now.toISOString(),
-        canceledBy: "user",
-      });
-
-      logger.info("Pedido cancelado exitosamente por abandono en Webpay", { orderId });
-    });
-
-    return { success: true };
-  } catch (error) {
-    logger.error("Error al cancelar transacción Webpay:", error);
-    if (error instanceof HttpsError) {
-      throw error;
-    }
-    throw new HttpsError("internal", "Error interno al cancelar el pedido");
-  }
-});
-
-// ==================================================
-// FUNCTION 5: Confirmar Transacción Webpay Plus
-// ==================================================
-export const confirmWebpayTransaction = onCall(async (request) => {
-  const {token} = request.data;
-
-  logger.info("confirmWebpayTransaction called", {token});
-
-  if (!token) {
-    throw new HttpsError("invalid-argument", "Token es requerido");
-  }
-
-  try {
-    const provider = new WebpayProvider();
-    const verification = await provider.verifyPayment(token);
-
-    logger.info("Webpay verification result", {
-      token,
-      success: verification.success,
-      status: verification.providerStatus,
-    });
-
-    const db = admin.firestore();
-    const orderId = String(verification.rawResponse.sessionId || '');
-    
-    if (!orderId) {
-      throw new HttpsError("not-found", "ID de sesión no encontrado en la respuesta del pago");
-    }
-
-    const orderRef = db.collection("orders").doc(orderId);
-    const orderDoc = await orderRef.get();
-    
-    if (!orderDoc.exists) {
-      throw new HttpsError("not-found", "Pedido no encontrado");
-    }
-
-    // Si la transacción no fue exitosa
-    if (!verification.success) {
-      await orderRef.update({
-        paymentStatus: "failed",
-        estado: "Pago Rechazado",
-        "webpay.status": "rejected",
-        "webpay.responseCode": verification.rawResponse.responseCode,
-        "webpay.confirmedAt": new Date().toISOString()
-      });
-      
-      return {
-        success: false,
-        orderId,
-        responseCode: verification.rawResponse.responseCode,
-      };
-    }
-
-    // Ejecutar la lógica de negocio post-pago unificada
-    const metadata = {
-      authorizationCode: String(verification.rawResponse.authorizationCode || ''),
-      cardDetail: String((verification.rawResponse.cardDetail as any)?.card_number || ''),
-      paymentTypeCode: String(verification.rawResponse.paymentTypeCode || '')
-    };
-
-    const processResult = await OrderProcessingService.processPaymentSuccess(
-      orderId,
-      'webpay',
-      token,
-      String(verification.rawResponse.buyOrder || ''),
-      verification.providerStatus,
-      metadata,
-      verification.rawResponse
-    );
-
-    // Retornar misma estructura esperada por el frontend para retrocompatibilidad
-    return {
-      success: true,
-      orderId,
-      responseCode: verification.rawResponse.responseCode,
-      authorizationCode: verification.rawResponse.authorizationCode,
-      amount: verification.amount,
-      cardDetail: verification.rawResponse.cardDetail,
-      trackingToken: processResult.trackingToken,
-      isGuestOrder: processResult.isGuestOrder
-    };
-  } catch (error) {
-    logger.error("Error confirming Webpay transaction:", error);
-    if (error instanceof HttpsError) {
-      throw error;
-    }
-    throw new HttpsError("internal", "Error al confirmar transacción con Webpay");
   }
 });
 
@@ -1775,7 +1363,7 @@ export const getGuestOrderTracking = onCall(async (request) => {
       telefono: order?.cliente?.telefono || "",
     },
     createdAt: order?.timestamps?.created || null,
-    confirmedAt: order?.webpay?.confirmedAt || null,
+    confirmedAt: order?.paymentDetailsData?.confirmedAt || null,
     inventoryStatus: order?.inventoryStatus || null,
   });
 
@@ -2269,115 +1857,6 @@ export const chatbotGetUnansweredStats = onCall(async (request) => {
 });
 
 /**
- * Cloud Function para reembolsar pedido Webpay
- * Solo admin puede ejecutar
- * Guarda tipo de reembolso y detalles en el pedido
- */
-export const refundOrder = onCall(async (request) => {
-  // 1. Verificar autenticación y permisos
-  if (!request.auth) {
-    throw new HttpsError("unauthenticated", "Usuario no autenticado");
-  }
-  const db = admin.firestore();
-  const userDoc = await db.collection("users").doc(request.auth.uid).get();
-  const userData = userDoc.data();
-  if (!userData || (userData.role !== "admin" && userData.role !== "staff")) {
-    throw new HttpsError("permission-denied", "Solo admin puede reembolsar pedidos");
-  }
-
-  const {orderId} = request.data;
-  if (!orderId) {
-    throw new HttpsError("invalid-argument", "orderId requerido");
-  }
-
-  // 2. Buscar pedido
-  const orderRef = db.collection("orders").doc(orderId);
-  const orderDoc = await orderRef.get();
-  if (!orderDoc.exists) {
-    throw new HttpsError("not-found", "Pedido no encontrado");
-  }
-  const orderData = orderDoc.data();
-  if (!orderData?.webpay?.token) {
-    throw new HttpsError("failed-precondition", "Pedido no tiene transacción Webpay");
-  }
-
-  // 3. Ejecutar reembolso
-  try {
-    const {refundType, response} = await refundWebpayTransaction(
-      orderData.webpay.token,
-      orderData.orderNumber.toString(),
-      orderData.webpay.amount || orderData.total
-    );
-    // 4. Guardar resultado en pedido
-    await orderRef.update({
-      "webpay.refund": {
-        refundType,
-        response,
-        refundedAt: new Date().toISOString(),
-        refundedBy: request.auth.uid,
-      },
-      paymentStatus: "refunded",
-      estado: "Cancelado",
-      // Añadimos estas dos líneas para evitar una doble-restauración accidental
-      inventoryProcessed: false,
-      inventoryStatus: "restored_on_cancel",
-    });
-    // 5. Restaurar inventario si corresponde
-    // (Solo si inventoryProcessed)
-    if (orderData.inventoryProcessed) {
-      try {
-        await restoreInventoryForOrder(orderData.items);
-        
-        // 📦 Restaurar cajas al hacer un reembolso
-        const refundBoxesBatch = db.batch();
-        processBoxesInventory(db, orderData.items, refundBoxesBatch, true);
-        await refundBoxesBatch.commit();
-      } catch (err) {
-        logger.error("Error restaurando inventario:", err);
-      }
-    }
-
-    // 6. 📧 ENVIAR NOTIFICACIÓN DE REEMBOLSO AL CLIENTE
-    if (orderData.cliente?.email && orderData.cliente?.nombre) {
-      // Enviar email de reembolso (no bloqueante)
-      sendRefundNotificationEmail(
-        orderData.cliente.email,
-        orderData.cliente.nombre,
-        orderData.orderNumber,
-        orderData.total,
-        orderData.webpay.token,
-        refundType
-      ).catch((err) => {
-        logger.error("Error enviando email de reembolso:", err);
-      });
-
-      // Enviar WhatsApp de reembolso (no bloqueante)
-      if (orderData.cliente?.telefono && isValidPhoneNumber(orderData.cliente.telefono)) {
-        sendRefundNotificationWhatsApp(
-          orderData.cliente.telefono,
-          orderData.cliente.nombre,
-          orderData.orderNumber,
-          orderData.total,
-          orderData.webpay.token,
-          refundType
-        ).catch((err) => {
-          logger.error("Error enviando WhatsApp de reembolso:", err);
-        });
-      }
-    }
-
-    return {
-      success: true,
-      refundType,
-      response,
-    };
-  } catch (error) {
-    const errMsg = error instanceof Error ? error.message : String(error);
-    throw new HttpsError("internal", "Error al reembolsar: " + errMsg);
-  }
-});
-
-/**
  * Cloud Function para canjear un producto del catálogo de puntos palermo de forma segura en el servidor
  */
 export const redeemCatalogProduct = onCall({ cors: true }, async (request) => {
@@ -2488,7 +1967,7 @@ export const redeemCatalogProduct = onCall({ cors: true }, async (request) => {
 // FUNCTION: Iniciar Transacción Khipu
 // ==================================================
 export const initKhipuTransaction = onCall(async (request) => {
-  await enforceIpRateLimit(request, "initWebpayTransaction");
+  await enforceIpRateLimit(request, "createOrder");
 
   const {orderId, returnUrl, guestAccessToken} = request.data;
   const isAuthenticatedRequest = !!request.auth?.uid;
@@ -2528,7 +2007,7 @@ export const initKhipuTransaction = onCall(async (request) => {
       if (!guestAccessToken || typeof guestAccessToken !== "string") {
         throw new HttpsError("permission-denied", "Token de acceso inválido");
       }
-      const tokenHash = guestCheckout.webpayTokenHash;
+      const tokenHash = guestCheckout.paymentTokenHash;
       const receivedHash = hashGuestAccessToken(guestAccessToken);
       const isValidToken = safeCompareHash(receivedHash, tokenHash || '');
       if (!isValidToken) {
@@ -2583,7 +2062,7 @@ export const initKhipuTransaction = onCall(async (request) => {
         paymentReference,
         providerStatus: "INITIALIZED",
         updatedAt: now.toISOString(),
-        paymentExpiresAt: new Date(now.getTime() + GUEST_WEBPAY_TOKEN_TTL_MS).toISOString()
+        paymentExpiresAt: new Date(now.getTime() + GUEST_PAYMENT_TOKEN_TTL_MS).toISOString()
       }
     };
 
@@ -2880,7 +2359,6 @@ export const cleanupAndVerifyPayments = onSchedule({
     logger.info(`cleanupAndVerifyPayments: Encontradas ${snapshot.size} ordenes pendientes para verificar`);
 
     const khipu = new KhipuProvider();
-    const webpay = new WebpayProvider();
 
     for (const doc of snapshot.docs) {
       const orderId = doc.id;
@@ -2917,20 +2395,6 @@ export const cleanupAndVerifyPayments = onSchedule({
               cancelReason: `Conciliacion: Pago ${verification.providerStatus}`
             });
             logger.info(`cleanupAndVerifyPayments: Orden ${orderId} marcada como expirada/fallida por conciliacion`);
-          }
-        } else if (paymentDetails.provider === "webpay") {
-          const verification = await webpay.verifyPayment(paymentDetails.providerPaymentId);
-          if (verification.success) {
-            await OrderProcessingService.processPaymentSuccess(
-              orderId,
-              "webpay",
-              paymentDetails.providerPaymentId,
-              paymentDetails.paymentReference,
-              verification.providerStatus,
-              {},
-              verification.rawResponse
-            );
-            logger.info(`cleanupAndVerifyPayments: Orden ${orderId} conciliada con EXITO (Webpay)`);
           }
         }
       } catch (err) {
@@ -2991,6 +2455,44 @@ export const obtenerContactosPaginados = onCall({ cors: true }, async (request) 
       throw error;
     }
     throw new HttpsError("internal", error.message || "Error al listar contactos");
+  }
+});
+
+/**
+ * Cloud Function para eliminar permanentemente un mensaje de contacto y sus subcolecciones (solo admin)
+ */
+export const eliminarContacto = onCall({ cors: true }, async (request) => {
+  const role = await getRequesterRole(request.auth);
+  if (role !== "admin") {
+    throw new HttpsError("permission-denied", "Solo los administradores pueden eliminar mensajes de contacto.");
+  }
+
+  const { contactoId } = request.data || {};
+  if (!contactoId || typeof contactoId !== "string") {
+    throw new HttpsError("invalid-argument", "contactoId es requerido.");
+  }
+
+  try {
+    const db = admin.firestore();
+    const contactoRef = db.collection("contactos").doc(contactoId);
+    const snap = await contactoRef.get();
+    if (!snap.exists) {
+      throw new HttpsError("not-found", "El mensaje de contacto no existe.");
+    }
+
+    await db.recursiveDelete(contactoRef);
+    logger.info("Contacto eliminado permanentemente", {
+      contactoId,
+      deletedBy: request.auth?.uid,
+    });
+
+    return { success: true };
+  } catch (error: any) {
+    logger.error("Error en eliminarContacto:", error);
+    if (error instanceof HttpsError) {
+      throw error;
+    }
+    throw new HttpsError("internal", error.message || "Error al eliminar el contacto");
   }
 });
 
@@ -3326,6 +2828,73 @@ export const eliminarUsuarioAdmin = onCall({ cors: true }, async (request) => {
 });
 
 // ==================================================
+// FUNCTION: Crear Preferencia Mercado Pago (Wallet / Dinero en Cuenta)
+// ==================================================
+export const createMercadoPagoPreference = onCall({ cors: true }, async (request) => {
+  await enforceIpRateLimit(request, "processMercadoPagoPayment");
+
+  const { orderId, returnUrl, guestAccessToken } = request.data || {};
+  const isAuthenticatedRequest = !!request.auth?.uid;
+
+  if (!orderId || !returnUrl) {
+    throw new HttpsError("invalid-argument", "orderId y returnUrl son requeridos.");
+  }
+
+  if (!isValidReturnUrl(String(returnUrl))) {
+    throw new HttpsError("invalid-argument", "returnUrl inválida.");
+  }
+
+  const db = admin.firestore();
+  const orderRef = db.collection("orders").doc(String(orderId));
+  const orderDoc = await orderRef.get();
+
+  if (!orderDoc.exists) {
+    throw new HttpsError("not-found", "Pedido no encontrado.");
+  }
+
+  const orderData = orderDoc.data() as any;
+  const isGuestOrder = orderData.customerType === "guest";
+
+  if (!isAuthenticatedRequest) {
+    if (!isGuestOrder) {
+      throw new HttpsError("unauthenticated", "Usuario no autenticado.");
+    }
+    const guestCheckout = orderData.guestCheckout || {};
+    if (!guestAccessToken || typeof guestAccessToken !== "string") {
+      throw new HttpsError("permission-denied", "Token de acceso inválido.");
+    }
+    const receivedHash = hashGuestAccessToken(guestAccessToken);
+    if (!safeCompareHash(receivedHash, guestCheckout.paymentTokenHash || "")) {
+      throw new HttpsError("permission-denied", "Token de acceso inválido.");
+    }
+  }
+
+  const serverAmount = Math.round(Number(orderData.total || 0));
+  if (serverAmount <= 0) {
+    throw new HttpsError("failed-precondition", "Monto de pedido inválido.");
+  }
+
+  try {
+    const provider = new MercadoPagoProvider();
+    const { preferenceId } = await provider.createWalletPreference({
+      orderId: String(orderId),
+      orderNumber: Number(orderData.orderNumber || 0),
+      amount: serverAmount,
+      payerEmail: String(orderData.cliente?.email || "").trim() || undefined,
+      returnUrl: String(returnUrl),
+    });
+
+    return { success: true, preferenceId };
+  } catch (error: any) {
+    logger.error("createMercadoPagoPreference: Error creando preferencia", {
+      orderId,
+      error: error?.message || error,
+    });
+    throw new HttpsError("internal", "No se pudo inicializar el pago con cuenta Mercado Pago.");
+  }
+});
+
+// ==================================================
 // FUNCTION: Procesar Pago Mercado Pago (Checkout Bricks)
 // ==================================================
 export const processMercadoPagoPayment = onCall({ cors: true }, async (request) => {
@@ -3338,6 +2907,7 @@ export const processMercadoPagoPayment = onCall({ cors: true }, async (request) 
     paymentType,
     issuerId,
     installments,
+    deviceId,
     payer,
     guestAccessToken,
   } = request.data || {};
@@ -3366,8 +2936,8 @@ export const processMercadoPagoPayment = onCall({ cors: true }, async (request) 
       throw new HttpsError("permission-denied", "Token de acceso de invitado requerido.");
     }
     const tokenHash = crypto.createHash("sha256").update(guestAccessToken).digest("hex");
-    const savedHash = orderData.guestCheckout?.webpayTokenHash;
-    const expiresAt = orderData.guestCheckout?.webpayTokenExpiresAt;
+    const savedHash = orderData.guestCheckout?.paymentTokenHash;
+    const expiresAt = orderData.guestCheckout?.paymentTokenExpiresAt;
 
     if (!savedHash || tokenHash !== savedHash) {
       throw new HttpsError("permission-denied", "Token de acceso de invitado inválido.");
@@ -3407,6 +2977,45 @@ export const processMercadoPagoPayment = onCall({ cors: true }, async (request) 
   // Clave de idempotencia única por orden + token de tarjeta
   const idempotencyKey = `mp_${orderId}_${crypto.createHash("sha256").update(String(token)).digest("hex").slice(0, 16)}`;
 
+  // Preparar nombre, apellido, teléfono e ítems para puntuación de calidad de Mercado Pago
+  const fullName = String(orderData.cliente?.nombre || "").trim();
+  const nameParts = fullName ? fullName.split(/\s+/) : [];
+  const firstName = nameParts[0] || undefined;
+  const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : (firstName || undefined);
+  const payerPhone = String(orderData.cliente?.telefono || "").trim() || undefined;
+
+  const rawItems: any[] = Array.isArray(orderData.items) ? orderData.items : [];
+  const mpItems = rawItems.map((item: any, idx: number) => ({
+    title: String(item.nombre || item.name || `Producto ${idx + 1}`),
+    unitPrice: Math.round(Number(item.precio || item.price || 0)),
+    quantity: Math.max(1, Math.round(Number(item.cantidad || item.quantity || 1))),
+    categoryId: "food",
+    externalCode: String(item.id || `ITEM-${idx + 1}`),
+  }));
+  const deliveryFee = Math.round(Number(orderData.costoEnvio || orderData.deliveryFee || 0));
+  if (deliveryFee > 0) {
+    mpItems.push({
+      title: "Envío Delivery",
+      unitPrice: deliveryFee,
+      quantity: 1,
+      categoryId: "food",
+      externalCode: "DELIVERY-FEE",
+    });
+  }
+
+  // Obtener fecha de registro del cliente (Firebase Auth o timestamp de creación del pedido)
+  let payerRegistrationDate = new Date().toISOString();
+  if (request.auth?.uid) {
+    try {
+      const userRecord = await admin.auth().getUser(request.auth.uid);
+      if (userRecord.metadata?.creationTime) {
+        payerRegistrationDate = new Date(userRecord.metadata.creationTime).toISOString();
+      }
+    } catch {
+      // Fallback a fecha actual
+    }
+  }
+
   try {
     const provider = new MercadoPagoProvider();
     const mpResult = await provider.createBrickPayment({
@@ -3418,8 +3027,14 @@ export const processMercadoPagoPayment = onCall({ cors: true }, async (request) 
       paymentType: paymentType ? String(paymentType) : undefined,
       issuerId,
       installments: Number(installments) || 1,
+      deviceId: deviceId ? String(deviceId) : undefined,
+      items: mpItems,
       payer: {
         email: payerEmail,
+        firstName,
+        lastName,
+        phone: payerPhone,
+        registrationDate: payerRegistrationDate,
         identification: payer?.identification,
       },
       idempotencyKey,
@@ -3599,6 +3214,70 @@ export const mercadopagoWebhook = onRequest({ cors: true }, async (req, res) => 
       error: error?.message || error,
     });
     res.status(500).send("Internal Server Error");
+  }
+});
+
+/**
+ * Trigger Firestore para otorgar Puntos Palermo automáticamente cuando se confirma
+ * el pago en local (`paymentStatus === "paid"`) o cuando un pedido de delivery en
+ * efectivo pasa a `"Entregado"`, incluso si la actualización ocurrió directo en Firestore
+ * (por ejemplo desde `marcarComoPagado` en el panel de administración).
+ * Usa una transacción atómica sobre `pointsAdded` para garantizar que nunca se dupliquen puntos.
+ */
+export const onOrderPaymentOrDeliveryPoints = onDocumentUpdated("orders/{orderId}", async (event) => {
+  const afterData = event.data?.after.data();
+  if (!afterData) return;
+
+  if (!shouldAwardPointsForOrder(afterData)) {
+    return;
+  }
+
+  const orderId = event.params.orderId;
+  const db = admin.firestore();
+  const orderRef = db.collection("orders").doc(orderId);
+
+  let shouldProceed = false;
+  let freshOrderData: Record<string, any> | undefined;
+
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(orderRef);
+    if (!snap.exists) return;
+    const data = snap.data();
+    if (!data || !shouldAwardPointsForOrder(data)) return;
+
+    freshOrderData = data;
+    shouldProceed = true;
+    tx.update(orderRef, {
+      pointsAdded: true,
+      pointsAddedAt: new Date().toISOString(),
+    });
+  });
+
+  if (!shouldProceed || !freshOrderData) {
+    return;
+  }
+
+  const pointsEligibleAmount = getPointsEligibleAmount(freshOrderData);
+  try {
+    logger.info("onOrderPaymentOrDeliveryPoints: Otorgando Puntos Palermo", {
+      orderId,
+      userId: freshOrderData.userId,
+      estado: freshOrderData.estado,
+      paymentStatus: freshOrderData.paymentStatus,
+      metodoPago: freshOrderData.metodoPago,
+      tipoEntrega: freshOrderData.tipoEntrega,
+      pointsEligibleAmount,
+    });
+    await addPointsToUser(freshOrderData.userId, pointsEligibleAmount, orderId);
+  } catch (error) {
+    logger.error("onOrderPaymentOrDeliveryPoints: Error al otorgar puntos, revirtiendo flag", {
+      orderId,
+      error,
+    });
+    await orderRef.update({
+      pointsAdded: false,
+      pointsAddedAt: admin.firestore.FieldValue.delete(),
+    });
   }
 });
 

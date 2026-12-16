@@ -56,7 +56,7 @@ export default function TerminosPage() {
                 Cargos adicionales
               </h2>
               <p className="mb-3">
-                Palermo Pizzas garantiza la entrega de los productos de acuerdo a la descripción de nuestro menú y en lo realizado por medio de nuestros canales de venta telefónica, presencial y/o por medio de nuestro sitio web <Link href="/" className="text-pink-600 dark:text-pink-400 hover:underline font-medium">www.palermopizzas.cl</Link>.
+                Palermo Pizzas garantiza la entrega de los productos de acuerdo a la descripción de nuestro menú y en lo realizado por medio de nuestros canales de venta telefónica, presencial y/o por medio de nuestro sitio web <Link href="/" className="text-pink-600 dark:text-pink-400 hover:underline font-medium">palermopizzas.web.app</Link>.
               </p>
               <p>
                 <strong>Propina:</strong> Es parte de nuestra política. La propina es voluntaria y su pago queda sujeto exclusivamente a la decisión del cliente, conforme a la legislación vigente. No aplicamos ningún porcentaje de servicio en la facturación.
@@ -199,7 +199,7 @@ export default function TerminosPage() {
                 Códigos promocionales o de canje
               </h2>
               <p className="mb-3">
-                Algunas promociones tendrán un código promocional, el cual deberá ser ingresado para poder ser agregado al carrito de compras, y hacer efectiva la promoción. Es probable que se presente algún error al ingresar el código; en caso de que eso suceda, usted debe comunicarse al correo <a href="mailto:contacto@palermopizzas.cl" className="text-pink-600 dark:text-pink-400 hover:underline">contacto@palermopizzas.cl</a> o en nuestras redes sociales (Palermo Pizzas en Facebook, palermopizzas.cl en Instagram). Responderemos a su solicitud dentro de 14 horas hábiles, contabilizadas de 10:00 am a 00:00 am.
+                Algunas promociones tendrán un código promocional, el cual deberá ser ingresado para poder ser agregado al carrito de compras, y hacer efectiva la promoción. Es probable que se presente algún error al ingresar el código; en caso de que eso suceda, usted debe comunicarse a través de nuestra página de <Link href="/contacto" className="text-pink-600 dark:text-pink-400 hover:underline">Contacto</Link> o en nuestras redes sociales (Palermo Pizzas en Facebook, palermopizzas.cl en Instagram). Responderemos a su solicitud dentro de 14 horas hábiles, contabilizadas de 10:00 am a 00:00 am.
               </p>
               <p>
                 Cada código promocional podrá estar sujeto a condiciones particulares de uso, tales como vigencia, monto mínimo de compra, cantidad máxima de usos, productos participantes u otras restricciones, las cuales serán informadas al momento de su publicación.
@@ -215,7 +215,7 @@ export default function TerminosPage() {
                 Palermo Puntos es el programa de fidelización de Palermo Pizzas, diseñado para premiar la preferencia de nuestros clientes.
               </p>
               <p className="mb-3">
-                El programa permite acumular puntos por las compras realizadas exclusivamente a través del sitio web <Link href="/" className="text-pink-600 dark:text-pink-400 hover:underline">www.palermopizzas.cl</Link>, independientemente del medio de pago utilizado. Los puntos acumulados podrán ser canjeados por los productos disponibles en el catálogo de Palermo Puntos.
+                El programa permite acumular puntos por las compras realizadas exclusivamente a través del sitio web <Link href="/" className="text-pink-600 dark:text-pink-400 hover:underline">palermopizzas.web.app</Link>, independientemente del medio de pago utilizado. Los puntos acumulados podrán ser canjeados por los productos disponibles en el catálogo de Palermo Puntos.
               </p>
               <p className="mb-3">
                 Se otorgará 1 Palermo Punto por cada $1.000 CLP del valor de la compra, sin límite de acumulación. Los puntos tendrán una vigencia de 3 meses contados desde la fecha en que fueron obtenidos.
@@ -230,7 +230,7 @@ export default function TerminosPage() {
                 Los Palermo Puntos son personales e intransferibles, no tienen valor comercial, no pueden ser vendidos, cedidos, transferidos a otras cuentas, canjeados por dinero en efectivo ni utilizados fuera de las condiciones establecidas para el programa. Asimismo, los puntos solo podrán ser utilizados por el titular de la cuenta en la que fueron acumulados.
               </p>
               <p className="mb-3">
-                Para utilizar los Palermo Puntos, el cliente deberá ingresar a su cuenta en <Link href="/" className="text-pink-600 dark:text-pink-400 hover:underline">www.palermopizzas.cl</Link>, acceder a la sección "Palermo Puntos", activar su cuenta de Palermo puntos por medio del ingreso de su número de Rut válido, una vez activada la cuenta, podrá revisar el catálogo de productos disponibles y la cantidad de puntos requerida para cada uno. Una vez seleccionado el producto, deberá presionar el botón "Canjear producto". El canje solo podrá efectuarse respecto de los productos disponibles en el catálogo publicado en el sitio web.
+                Para utilizar los Palermo Puntos, el cliente deberá ingresar a su cuenta en <Link href="/" className="text-pink-600 dark:text-pink-400 hover:underline">palermopizzas.web.app</Link>, acceder a la sección "Palermo Puntos", activar su cuenta de Palermo puntos por medio del ingreso de su número de Rut válido, una vez activada la cuenta, podrá revisar el catálogo de productos disponibles y la cantidad de puntos requerida para cada uno. Una vez seleccionado el producto, deberá presionar el botón "Canjear producto". El canje solo podrá efectuarse respecto de los productos disponibles en el catálogo publicado en el sitio web.
               </p>
               <p className="mb-3">
                 Los productos obtenidos mediante canje de Palermo Puntos no generan una nueva acumulación de puntos.
@@ -278,7 +278,7 @@ export default function TerminosPage() {
                 Servicio de post venta
               </h2>
               <p>
-                Todos los temas relacionados con post venta son tratados por medio de nuestro servicio al cliente mediante los canales de comunicación formales correo electrónico <a href="mailto:contacto@palermopizzas.cl" className="text-pink-600 dark:text-pink-400 hover:underline">contacto@palermopizzas.cl</a> o escribiendo al WhatsApp <a href="https://wa.me/56971995481" target="_blank" rel="noopener noreferrer" className="text-pink-600 dark:text-pink-400 hover:underline">+56 9 7199 5481</a>.
+                Todos los temas relacionados con post venta son tratados por medio de nuestro servicio al cliente mediante los canales de comunicación formales en nuestra página de <Link href="/contacto" className="text-pink-600 dark:text-pink-400 hover:underline">Contacto</Link> o escribiendo al WhatsApp <a href="https://wa.me/56971995481" target="_blank" rel="noopener noreferrer" className="text-pink-600 dark:text-pink-400 hover:underline">+56 9 7199 5481</a>.
               </p>
             </section>
 
@@ -288,7 +288,7 @@ export default function TerminosPage() {
                 Devolución de dinero
               </h2>
               <p>
-                En caso que el cliente solicite la devolución de dinero por problemas de dobles cobros de transbank, productos incorrectos u otros casos gestionados por servicio al cliente, se deberán contactar por correo electrónico a <a href="mailto:contacto@palermopizzas.cl" className="text-pink-600 dark:text-pink-400 hover:underline">contacto@palermopizzas.cl</a> o escribiendo al WhatsApp <a href="https://wa.me/56971995481" target="_blank" rel="noopener noreferrer" className="text-pink-600 dark:text-pink-400 hover:underline">+56 9 7199 5481</a>.
+                En caso que el cliente solicite la devolución de dinero por problemas de dobles cobros de transbank, productos incorrectos u otros casos gestionados por servicio al cliente, se deberán contactar a través de nuestra página de <Link href="/contacto" className="text-pink-600 dark:text-pink-400 hover:underline">Contacto</Link> o escribiendo al WhatsApp <a href="https://wa.me/56971995481" target="_blank" rel="noopener noreferrer" className="text-pink-600 dark:text-pink-400 hover:underline">+56 9 7199 5481</a>.
               </p>
             </section>
 
@@ -427,7 +427,7 @@ export default function TerminosPage() {
           <div className="mt-12 pt-6 border-t border-gray-100 dark:border-gray-800 text-center text-xs sm:text-sm text-gray-500 dark:text-gray-400">
             <p>© {new Date().getFullYear()} Palermo Pizzas. Todos los derechos reservados.</p>
             <p className="mt-1">
-              Si tiene dudas sobre estas condiciones, por favor comuníquese a través de nuestro correo de soporte <a href="mailto:contacto@palermopizzas.cl" className="text-pink-600 dark:text-pink-400 hover:underline">contacto@palermopizzas.cl</a> o al WhatsApp <a href="https://wa.me/56971995481" target="_blank" rel="noopener noreferrer" className="text-pink-600 dark:text-pink-400 hover:underline">+56 9 7199 5481</a>.
+              Si tiene dudas sobre estas condiciones, por favor comuníquese a través de nuestra página de <Link href="/contacto" className="text-pink-600 dark:text-pink-400 hover:underline">Contacto</Link> o al WhatsApp <a href="https://wa.me/56971995481" target="_blank" rel="noopener noreferrer" className="text-pink-600 dark:text-pink-400 hover:underline">+56 9 7199 5481</a>.
             </p>
           </div>
         </article>

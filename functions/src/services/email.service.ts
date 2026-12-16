@@ -65,8 +65,9 @@ export async function sendWelcomeEmail(
           .header {
             background: linear-gradient(135deg, #ec4899 0%, #db2777 100%);
             color: white;
-            padding: 30px;
+            padding: 28px 30px 22px 30px;
             text-align: center;
+            border-bottom: 3px solid #9ca3af;
             border-radius: 10px 10px 0 0;
           }
           .content {
@@ -132,6 +133,24 @@ export async function sendWelcomeEmail(
           
           <p>Atentamente,<br>
           <strong>El equipo de Pizzería Palermo</strong></p>
+        </div>
+        <div style="background-color: #1f2937; padding: 18px 26px; border-radius: 0 0 10px 10px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td align="left" valign="middle" style="padding-right: 12px;">
+                <div style="color: #ffffff; font-size: 14px; font-weight: 700; letter-spacing: 0.3px;">Pizzería Palermo</div>
+                <div style="color: #d1d5db; font-size: 12px; margin-top: 2px;">El auténtico sabor artesanal en cada porción</div>
+              </td>
+              <td align="right" valign="middle" style="white-space: nowrap;">
+                <a href="https://www.facebook.com/palermopizzas.cl" target="_blank" rel="noopener noreferrer" style="display: inline-block; width: 38px; height: 38px; line-height: 38px; text-align: center; background-color: #db2777; border-radius: 50%; text-decoration: none; margin-left: 10px; vertical-align: middle;">
+                  <img src="https://img.icons8.com/ios-filled/50/ffffff/facebook-f.png" alt="Facebook" width="18" height="18" style="vertical-align: middle; border: 0;" />
+                </a>
+                <a href="https://www.instagram.com/palermopizzas.cl/" target="_blank" rel="noopener noreferrer" style="display: inline-block; width: 38px; height: 38px; line-height: 38px; text-align: center; background-color: #db2777; border-radius: 50%; text-decoration: none; margin-left: 10px; vertical-align: middle;">
+                  <img src="https://img.icons8.com/ios-filled/50/ffffff/instagram-new.png" alt="Instagram" width="18" height="18" style="vertical-align: middle; border: 0;" />
+                </a>
+              </td>
+            </tr>
+          </table>
         </div>
         <div class="footer">
           <p>Este es un correo automático, por favor no responder.</p>
@@ -299,7 +318,7 @@ export async function sendRefundNotificationEmail(
             </div>
             <div class="detail-row">
               <span><strong>Tipo de Reembolso:</strong></span>
-              <span>${refundType === "production" ? "Transbank" : "Desarrollo"}</span>
+              <span>${refundType === "production" ? "Producción" : "Desarrollo"}</span>
             </div>
             <div class="detail-row">
               <span><strong>Fecha:</strong></span>
@@ -328,6 +347,24 @@ export async function sendRefundNotificationEmail(
           
           <p>Atentamente,<br>
           <strong>El equipo de Pizzería Palermo</strong></p>
+        </div>
+        <div style="background-color: #1f2937; padding: 18px 26px; border-radius: 0 0 10px 10px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td align="left" valign="middle" style="padding-right: 12px;">
+                <div style="color: #ffffff; font-size: 14px; font-weight: 700; letter-spacing: 0.3px;">Pizzería Palermo</div>
+                <div style="color: #d1d5db; font-size: 12px; margin-top: 2px;">El auténtico sabor artesanal en cada porción</div>
+              </td>
+              <td align="right" valign="middle" style="white-space: nowrap;">
+                <a href="https://www.facebook.com/palermopizzas.cl" target="_blank" rel="noopener noreferrer" style="display: inline-block; width: 38px; height: 38px; line-height: 38px; text-align: center; background-color: #db2777; border-radius: 50%; text-decoration: none; margin-left: 10px; vertical-align: middle;">
+                  <img src="https://img.icons8.com/ios-filled/50/ffffff/facebook-f.png" alt="Facebook" width="18" height="18" style="vertical-align: middle; border: 0;" />
+                </a>
+                <a href="https://www.instagram.com/palermopizzas.cl/" target="_blank" rel="noopener noreferrer" style="display: inline-block; width: 38px; height: 38px; line-height: 38px; text-align: center; background-color: #db2777; border-radius: 50%; text-decoration: none; margin-left: 10px; vertical-align: middle;">
+                  <img src="https://img.icons8.com/ios-filled/50/ffffff/instagram-new.png" alt="Instagram" width="18" height="18" style="vertical-align: middle; border: 0;" />
+                </a>
+              </td>
+            </tr>
+          </table>
         </div>
         <div class="footer">
           <p>Este es un correo automático, por favor no responder.</p>
@@ -421,16 +458,16 @@ export async function sendContactResponseEmail(
           .header {
             background: linear-gradient(135deg, #ec4899 0%, #db2777 100%);
             color: white;
-            padding: 30px;
+            padding: 28px 30px 22px 30px;
             text-align: center;
+            border-bottom: 6px solid #1f2937;
             border-radius: 10px 10px 0 0;
           }
           .content {
             background: #ffffff;
             padding: 30px;
-            border: 1px solid #e5e7eb;
-            border-top: none;
-            border-radius: 0 0 10px 10px;
+            border-left: 1px solid #e5e7eb;
+            border-right: 1px solid #e5e7eb;
           }
           .original-message {
             background: #f9fafb;
@@ -459,8 +496,12 @@ export async function sendContactResponseEmail(
       </head>
       <body>
         <div class="header">
-          <h1>🍕 Pizzería Palermo</h1>
-          <h2>Respuesta a tu solicitud</h2>
+          <img
+            src="cid:logo_palermo"
+            alt="Pizzería Palermo"
+            style="display: block; margin: 0 auto 14px auto; max-width: 220px; width: 100%; height: auto;"
+          />
+          <h2 style="margin: 0; font-size: 18px; font-weight: 700; color: #e5e7eb;">Respuesta a tu solicitud</h2>
         </div>
         <div class="content">
           <p>Hola <strong>${recipientName}</strong>,</p>
@@ -477,12 +518,30 @@ export async function sendContactResponseEmail(
             <strong>Mensaje original:</strong> "${originalMessage}"
           </div>
           
-          <p>Si tienes alguna otra duda o consulta adicional, puedes responder directamente a este correo o escribirnos por medio de nuestro sitio web.</p>
+          <p>Si tienes alguna otra duda o consulta adicional, puedes escribirnos por medio de nuestro sitio web en la página de <a href="${(appUrl.value() && !appUrl.value().includes("localhost") ? appUrl.value() : "https://pizzeria-palermo-17f6d.web.app").replace(/\/$/, "")}/contacto" style="color: #db2777; font-weight: bold; text-decoration: underline;">Contacto</a>.</p>
           
           <p>¡Gracias por comunicarte con nosotros!</p>
           
           <p>Atentamente,<br>
           <strong>El equipo de Pizzería Palermo</strong></p>
+        </div>
+        <div style="background-color: #1f2937; padding: 18px 26px; border-radius: 0 0 10px 10px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td align="left" valign="middle" style="padding-right: 12px;">
+                <div style="color: #ffffff; font-size: 14px; font-weight: 700; letter-spacing: 0.3px;">Pizzería Palermo</div>
+                <div style="color: #d1d5db; font-size: 12px; margin-top: 2px;">El auténtico sabor artesanal en cada porción</div>
+              </td>
+              <td align="right" valign="middle" style="white-space: nowrap;">
+                <a href="https://www.facebook.com/palermopizzas.cl" target="_blank" rel="noopener noreferrer" style="display: inline-block; width: 38px; height: 38px; line-height: 38px; text-align: center; background-color: #db2777; border-radius: 50%; text-decoration: none; margin-left: 10px; vertical-align: middle;">
+                  <img src="https://img.icons8.com/ios-filled/50/ffffff/facebook-f.png" alt="Facebook" width="18" height="18" style="vertical-align: middle; border: 0;" />
+                </a>
+                <a href="https://www.instagram.com/palermopizzas.cl/" target="_blank" rel="noopener noreferrer" style="display: inline-block; width: 38px; height: 38px; line-height: 38px; text-align: center; background-color: #db2777; border-radius: 50%; text-decoration: none; margin-left: 10px; vertical-align: middle;">
+                  <img src="https://img.icons8.com/ios-filled/50/ffffff/instagram-new.png" alt="Instagram" width="18" height="18" style="vertical-align: middle; border: 0;" />
+                </a>
+              </td>
+            </tr>
+          </table>
         </div>
         <div class="footer">
           <p>Este es un correo automático de seguimiento, por favor no respondas si tu caso ya fue aclarado.</p>
@@ -512,12 +571,24 @@ Atentamente,
 El equipo de Pizzería Palermo
     `;
 
+    const logoPath = path.join(__dirname, "../../assets/logo_negro.png");
+    const attachments = fs.existsSync(logoPath)
+      ? [
+          {
+            filename: "logo_negro.png",
+            path: logoPath,
+            cid: "logo_palermo",
+          },
+        ]
+      : [];
+
     const mailOptions = {
       from: `"Pizzería Palermo" <${gmailUser.value()}>`,
       to: recipientEmail,
       subject: `Respuesta a tu mensaje enviado a Pizzería Palermo`,
       text: textContent,
       html: htmlContent,
+      attachments,
     };
 
     const info = await transporter.sendMail(mailOptions);
@@ -741,7 +812,25 @@ export async function sendDriverSettlementEmail(
               </table>
             </div>
           </div>
-          <div class="footer">
+          <div style="background-color: #1f2937; padding: 18px 26px; border-radius: 0 0 10px 10px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td align="left" valign="middle" style="padding-right: 12px;">
+                <div style="color: #ffffff; font-size: 14px; font-weight: 700; letter-spacing: 0.3px;">Pizzería Palermo</div>
+                <div style="color: #d1d5db; font-size: 12px; margin-top: 2px;">El auténtico sabor artesanal en cada porción</div>
+              </td>
+              <td align="right" valign="middle" style="white-space: nowrap;">
+                <a href="https://www.facebook.com/palermopizzas.cl" target="_blank" rel="noopener noreferrer" style="display: inline-block; width: 38px; height: 38px; line-height: 38px; text-align: center; background-color: #db2777; border-radius: 50%; text-decoration: none; margin-left: 10px; vertical-align: middle;">
+                  <img src="https://img.icons8.com/ios-filled/50/ffffff/facebook-f.png" alt="Facebook" width="18" height="18" style="vertical-align: middle; border: 0;" />
+                </a>
+                <a href="https://www.instagram.com/palermopizzas.cl/" target="_blank" rel="noopener noreferrer" style="display: inline-block; width: 38px; height: 38px; line-height: 38px; text-align: center; background-color: #db2777; border-radius: 50%; text-decoration: none; margin-left: 10px; vertical-align: middle;">
+                  <img src="https://img.icons8.com/ios-filled/50/ffffff/instagram-new.png" alt="Instagram" width="18" height="18" style="vertical-align: middle; border: 0;" />
+                </a>
+              </td>
+            </tr>
+          </table>
+        </div>
+        <div class="footer">
             <p style="margin: 0 0 4px 0;">Este documento acredita la liquidación de servicios de delivery para Pizzería Palermo.</p>
             <p style="margin: 0;">© ${new Date().getFullYear()} Pizzería Palermo &bull; Todos los derechos reservados.</p>
           </div>

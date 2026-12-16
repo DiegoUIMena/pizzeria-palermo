@@ -94,7 +94,7 @@ interface CreateOrderData {
     comuna: string
     referencia?: string
   }
-  metodoPago: "Efectivo" | "Mercado Pago" | "Webpay Plus" | "Transferencia"
+  metodoPago: "Efectivo" | "Mercado Pago" | "Transferencia"
   isKhipu?: boolean
   paymentDetails?: {
     cashAmount?: number

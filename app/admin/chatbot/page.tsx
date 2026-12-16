@@ -12,6 +12,7 @@ import { httpsCallable } from 'firebase/functions'
 import { Plus, Edit, Trash2, MessageCircle, BarChart3, Settings, HelpCircle, CheckCircle, Clock, ChevronDown, ChevronUp } from 'lucide-react'
 import { useAuth } from '@/app/context/AuthContext'
 import { useRouter } from 'next/navigation'
+import { ChatbotModeSwitch } from './components/ChatbotModeSwitch'
 
 const TENANT_ID = process.env.NEXT_PUBLIC_TENANT_ID || 'pizzeria-palermo-17f6d'
 
@@ -353,9 +354,14 @@ export default function ChatbotAdminPage() {
 
   return (
     <div className="container mx-auto p-6 max-w-6xl">
-      <div className="mb-8">
+      <div className="mb-6">
         <h1 className="text-3xl font-bold text-gray-800 mb-2">Gestión de Chatbot</h1>
         <p className="text-gray-600">Configura respuestas automáticas y visualiza métricas</p>
+      </div>
+
+      {/* Switch Híbrido IA / Manual */}
+      <div className="mb-6">
+        <ChatbotModeSwitch />
       </div>
 
       {/* Tabs */}

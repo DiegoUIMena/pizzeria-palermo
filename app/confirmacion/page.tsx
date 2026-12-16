@@ -58,7 +58,7 @@ export default function ConfirmacionPage() {
                   </div>
                   <div>
                     <h3 className="font-medium text-gray-800 mb-2">Método de Pago</h3>
-                    <p className="text-gray-600">Webpay Plus</p>
+                    <p className="text-gray-600">Mercado Pago</p>
                   </div>
                 </div>
               </div>

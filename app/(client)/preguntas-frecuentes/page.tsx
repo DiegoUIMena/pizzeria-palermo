@@ -102,13 +102,13 @@ const FAQ_CATEGORIES: FaqCategory[] = [
         id: "postventa-devoluciones",
         question: "¿Qué hago si tuve un problema con mi pedido o un cobro duplicado?",
         answer:
-          "Comunícate de inmediato con nuestro servicio al cliente escribiendo al WhatsApp +56 9 7199 5481 o al correo contacto@palermopizzas.cl. Para evaluar cambios o compensaciones, coordinaremos el retiro del producto o solicitaremos respaldo fotográfico según corresponda.",
+          "Comunícate de inmediato con nuestro servicio al cliente escribiendo al WhatsApp +56 9 7199 5481 o a través de nuestra sección de Contacto en el sitio web. Para evaluar cambios o compensaciones, coordinaremos el retiro del producto o solicitaremos respaldo fotográfico según corresponda.",
       },
       {
         id: "privacidad-datos",
         question: "¿Cómo protegen mis datos personales?",
         answer:
-          "Tratamos tus datos conforme a la Ley N.º 19.628 y la Ley N.º 19.496 exclusivamente para gestionar tus pedidos, despachos y beneficios. Puedes solicitar la modificación o eliminación de tus datos en cualquier momento escribiendo a contacto@palermopizzas.cl.",
+          "Tratamos tus datos conforme a la Ley N.º 19.628 y la Ley N.º 19.496 exclusivamente para gestionar tus pedidos, despachos y beneficios. Puedes solicitar la modificación o eliminación de tus datos en cualquier momento a través de nuestra sección de Contacto en el sitio web.",
       },
     ],
   },

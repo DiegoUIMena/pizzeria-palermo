@@ -583,7 +583,7 @@ export default function PedidosPage() {
                                     dateStyle: "long",
                                     timeStyle: "short"
                                   })}</li>
-                                  <li><strong>Método:</strong> {order.refundInfo.refundType === "production" ? "Transbank" : "Desarrollo"}</li>
+                                  <li><strong>Método:</strong> {order.refundInfo.refundType === "production" ? "Producción" : "Desarrollo"}</li>
                                 </ul>
                                 <div className="mt-3 p-2 bg-yellow-50 border border-yellow-200 rounded text-xs">
                                   <p className="font-medium text-yellow-800">⏱️ Tiempos estimados de devolución:</p>

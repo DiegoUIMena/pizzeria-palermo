@@ -1,8 +1,16 @@
 import * as crypto from 'crypto';
 import * as logger from 'firebase-functions/logger';
-import { MercadoPagoConfig, Order } from 'mercadopago';
+import { MercadoPagoConfig, Order, Preference } from 'mercadopago';
 import { PaymentProvider, PaymentResponse, VerifyPaymentResponse, WebhookValidationResult } from './types';
 import { PaymentProviderType, PaymentStatus } from '../../types/orders';
+
+export interface BrickPaymentItem {
+  title: string;
+  unitPrice: number;
+  quantity: number;
+  categoryId?: string;
+  externalCode?: string;
+}
 
 export interface BrickPaymentInput {
   orderId: string;
@@ -13,8 +21,14 @@ export interface BrickPaymentInput {
   paymentType?: string; // "credit_card" | "debit_card"
   issuerId?: string | number;
   installments?: number;
+  deviceId?: string;
+  items?: BrickPaymentItem[];
   payer: {
     email: string;
+    firstName?: string;
+    lastName?: string;
+    phone?: string;
+    registrationDate?: string;
     identification?: {
       type?: string;
       number?: string;
@@ -140,6 +154,50 @@ export class MercadoPagoProvider implements PaymentProvider {
   }
 
   /**
+   * Crea una preferencia de Mercado Pago para habilitar "Dinero disponible en Mercado Pago" (Wallet)
+   * dentro del Payment Brick.
+   */
+  public async createWalletPreference(input: {
+    orderId: string;
+    orderNumber: number;
+    amount: number;
+    payerEmail?: string;
+    returnUrl: string;
+  }): Promise<{ preferenceId: string }> {
+    const client = this.getClient();
+    const preference = new Preference(client);
+    const isHttpsReturn = input.returnUrl.startsWith('https://');
+
+    const response = await preference.create({
+      body: {
+        items: [
+          {
+            id: input.orderId,
+            title: `Pedido #${input.orderNumber} - Pizzería Palermo`,
+            quantity: 1,
+            unit_price: Math.round(input.amount),
+            currency_id: 'CLP',
+          },
+        ],
+        external_reference: input.orderId,
+        ...(input.payerEmail ? { payer: { email: input.payerEmail } } : {}),
+        back_urls: {
+          success: input.returnUrl,
+          failure: input.returnUrl,
+          pending: input.returnUrl,
+        },
+        ...(isHttpsReturn ? { auto_return: 'approved' as const } : {}),
+      },
+    });
+
+    if (!response.id) {
+      throw new Error('Mercado Pago no retornó un preferenceId válido');
+    }
+
+    return { preferenceId: response.id };
+  }
+
+  /**
    * Procesa un pago tokenizado desde Checkout Bricks usando la nueva API oficial de Orders (/v1/orders)
    * Cumple PCI DSS (solo recibe token), antifraude (external_reference, payer) e idempotencia (X-Idempotency-Key).
    */
@@ -156,8 +214,50 @@ export class MercadoPagoProvider implements PaymentProvider {
     const client = this.getClient();
     const orderClient = new Order(client);
 
-    const amountStr = String(Math.round(input.amount)); // CLP entero como string según spec /v1/orders
+    const amountInt = Math.round(input.amount);
+    const amountStr = String(amountInt); // CLP entero como string según spec /v1/orders
     const methodType = normalizePaymentMethodType(input.paymentType, input.paymentMethodId);
+
+    // Construir items para Orders API (/v1/orders) asegurando consistencia con total_amount
+    let mpItems: Array<Record<string, unknown>> = [];
+    if (Array.isArray(input.items) && input.items.length > 0) {
+      const validItems = input.items
+        .map((it, idx) => ({
+          title: String(it.title || `Producto ${idx + 1}`).slice(0, 250),
+          unit_price: String(Math.max(1, Math.round(Number(it.unitPrice || 0)))),
+          quantity: Math.max(1, Math.round(Number(it.quantity || 1))),
+          category_id: it.categoryId || 'food',
+          external_code: String(it.externalCode || `PALERMO-${idx + 1}`).slice(0, 64),
+        }))
+        .filter((it) => Number(it.unit_price) > 0);
+
+      const itemsSum = validItems.reduce((acc, it) => acc + Number(it.unit_price) * it.quantity, 0);
+      if (validItems.length > 0 && itemsSum === amountInt) {
+        mpItems = validItems;
+      }
+    }
+    if (mpItems.length === 0) {
+      mpItems = [
+        {
+          title: `Pedido #${input.orderNumber} - Pizzería Palermo`,
+          unit_price: amountStr,
+          quantity: 1,
+          category_id: 'food',
+          external_code: `ORD-${input.orderNumber || input.orderId}`,
+        },
+      ];
+    }
+
+    // Parsear teléfono chileno (+569XXXXXXXX -> area_code: "56", number: "9XXXXXXXX")
+    let payerPhone: { area_code: string; number: string } | undefined;
+    if (input.payer.phone) {
+      const digits = input.payer.phone.replace(/\D/g, '');
+      if (digits.startsWith('56') && digits.length >= 10) {
+        payerPhone = { area_code: '56', number: digits.slice(2) };
+      } else if (digits.length >= 8) {
+        payerPhone = { area_code: '56', number: digits };
+      }
+    }
 
     const body: Record<string, unknown> = {
       type: 'online',
@@ -165,8 +265,12 @@ export class MercadoPagoProvider implements PaymentProvider {
       total_amount: amountStr,
       external_reference: input.orderId,
       description: `Pedido #${input.orderNumber} - Pizzería Palermo`,
+      items: mpItems,
       payer: {
         email: input.payer.email,
+        ...(input.payer.firstName ? { first_name: input.payer.firstName } : {}),
+        ...(input.payer.lastName ? { last_name: input.payer.lastName } : {}),
+        ...(payerPhone ? { phone: payerPhone } : {}),
         ...(input.payer.identification?.type && input.payer.identification?.number
           ? {
               identification: {
@@ -194,11 +298,19 @@ export class MercadoPagoProvider implements PaymentProvider {
 
     let response: any;
     try {
+      const requestOptions: Record<string, unknown> = {
+        idempotencyKey: input.idempotencyKey,
+      };
+      if (input.deviceId) {
+        requestOptions.headers = {
+          Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}`,
+          'X-meli-session-id': input.deviceId,
+        };
+      }
+
       response = await orderClient.create({
         body: body as any,
-        requestOptions: {
-          idempotencyKey: input.idempotencyKey,
-        },
+        requestOptions: requestOptions as any,
       });
     } catch (sdkError: any) {
       // En Orders API (/v1/orders), los rechazos de tarjeta (ej. fondos insuficientes,

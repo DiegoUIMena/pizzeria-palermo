@@ -18,7 +18,7 @@ const PUNTOS_FAQ_CATEGORIES: FaqCategory[] = [
         id: "que-es-puntos",
         question: "¿Qué es Puntos Palermo?",
         answer:
-          "Puntos Palermo es el programa de fidelización gratuito de Palermo Pizzas para clientes registrados en www.palermopizzas.cl. Te premia acumulando puntos en cada compra para que luego los canjees por productos gratis de nuestro catálogo.",
+          "Puntos Palermo es el programa de fidelización gratuito de Palermo Pizzas para clientes registrados en palermopizzas.web.app. Te premia acumulando puntos en cada compra para que luego los canjees por productos gratis de nuestro catálogo.",
       },
       {
         id: "como-unirse",

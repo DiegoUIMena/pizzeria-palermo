@@ -940,6 +940,7 @@ export default function AdminPedidos() {
   // Funciones auxiliares
   const getStatusIcon = (status: string) => {
     switch (status) {
+      case "Pago Pendiente": return <Clock className="w-4 h-4 text-amber-500" />
       case "Pendiente": return <Clock className="w-4 h-4 text-yellow-500" />
       case "En preparación": return <Package className="w-4 h-4 text-blue-500" />
       case "En camino": return <Truck className="w-4 h-4 text-purple-500" />
@@ -951,6 +952,7 @@ export default function AdminPedidos() {
   }
   const getStatusColor = (status: string) => {
     switch (status) {
+      case "Pago Pendiente": return "bg-amber-600"
       case "Pendiente": return "bg-yellow-500"
       case "En preparación": return "bg-blue-500"
       case "En camino": return "bg-purple-500"
@@ -1560,9 +1562,12 @@ export default function AdminPedidos() {
     return () => {}
   }, [])
 
-  // Filtrar pedidos: nunca mostrar en el panel admin pedidos online con pago pendiente o rechazado
+  // Filtrar pedidos: ocultar Pago Rechazado siempre, y mostrar Pago Pendiente solo cuando el filtro es "Pendiente"
   const pedidosFiltrados = pedidos.filter(p => {
-    if (p.estado === 'Pago Pendiente' || p.estado === 'Pago Rechazado') {
+    if (p.estado === 'Pago Rechazado') {
+      return false
+    }
+    if (p.estado === 'Pago Pendiente' && filtroEstado !== 'Pendiente') {
       return false
     }
     return (
@@ -2781,21 +2786,6 @@ export default function AdminPedidos() {
                             </div>
                           )}
                         </div>
-                      )}
-                      
-                      {/* Botón de reembolso Webpay (exclusivo para pedidos web, oculto en ventas presenciales) */}
-                      {!esPedidoPresencial(pedido) && pedido.paymentStatus === "paid" && pedido.estado !== "Cancelado" && pedido.estado !== "Entregado" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="bg-blue-600 text-white hover:bg-blue-700"
-                          onClick={() => {
-                            if (bloquearSiPendiente(pedido)) return;
-                            reembolsarPedidoWebpay(pedido.documentId);
-                          }}
-                        >
-                          💳 Reembolsar
-                        </Button>
                       )}
                     </div>
                   </div>

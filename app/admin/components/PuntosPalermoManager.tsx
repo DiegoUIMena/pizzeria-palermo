@@ -5,10 +5,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Trash2, Upload, Loader2, Sparkles, Image as ImageIcon } from "lucide-react"
+import { Trash2, Upload, Loader2, Sparkles, Pencil } from "lucide-react"
 import { db, storage } from "@/lib/firebase"
-import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp, query, orderBy } from "firebase/firestore"
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, query, orderBy } from "firebase/firestore"
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { toast } from "@/hooks/use-toast"
 import Image from "next/image"
 
@@ -28,6 +36,13 @@ export default function PuntosPalermoManager() {
   const [nombre, setNombre] = useState("")
   const [puntos, setPuntos] = useState<number | "">("")
   const [imageFile, setImageFile] = useState<File | null>(null)
+
+  // Estado de edición
+  const [editingProduct, setEditingProduct] = useState<PuntosProducto | null>(null)
+  const [editNombre, setEditNombre] = useState("")
+  const [editPuntos, setEditPuntos] = useState<number | "">("")
+  const [editImageFile, setEditImageFile] = useState<File | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
 
   // Obtener Productos del catálogo de canjes desde Firestore
   useEffect(() => {
@@ -105,6 +120,71 @@ export default function PuntosPalermoManager() {
       })
     } finally {
       setUploading(false)
+    }
+  }
+
+  const handleOpenEdit = (producto: PuntosProducto) => {
+    setEditingProduct(producto)
+    setEditNombre(producto.nombre)
+    setEditPuntos(producto.puntos)
+    setEditImageFile(null)
+  }
+
+  const handleSaveEdit = async () => {
+    if (!editingProduct) return
+    if (!editNombre.trim()) {
+      toast({ title: "Falta información", description: "Por favor ingresa el nombre del producto.", variant: "destructive" })
+      return
+    }
+    if (!editPuntos || Number(editPuntos) <= 0) {
+      toast({ title: "Falta información", description: "Por favor ingresa una cantidad de puntos válida.", variant: "destructive" })
+      return
+    }
+
+    setSavingEdit(true)
+    try {
+      let imagenUrl = editingProduct.imagenUrl
+      let imagenPath = editingProduct.imagenPath
+
+      if (editImageFile) {
+        const fileExtension = editImageFile.name.split('.').pop() || 'jpg'
+        const newPath = `puntos_palermo_catalogo/${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExtension}`
+        const storageRef = ref(storage, newPath)
+        await uploadBytes(storageRef, editImageFile)
+        imagenUrl = await getDownloadURL(storageRef)
+
+        // Eliminar imagen anterior si existía
+        if (editingProduct.imagenPath) {
+          await deleteObject(ref(storage, editingProduct.imagenPath)).catch((err) => {
+            console.warn("No se pudo eliminar la imagen anterior del Storage:", err)
+          })
+        }
+        imagenPath = newPath
+      }
+
+      await updateDoc(doc(db, "puntos_palermo_catalogo", editingProduct.id), {
+        nombre: editNombre.trim(),
+        puntos: Number(editPuntos),
+        imagenUrl,
+        imagenPath,
+        updatedAt: serverTimestamp(),
+      })
+
+      toast({
+        title: "Producto actualizado",
+        description: `"${editNombre.trim()}" se actualizó correctamente en el catálogo.`,
+      })
+      setEditingProduct(null)
+      setEditImageFile(null)
+    } catch (error) {
+      console.error("Error al actualizar producto del catálogo:", error)
+      toast({
+        title: "Error al actualizar",
+        description: "No se pudieron guardar los cambios del producto.",
+        variant: "destructive",
+      })
+    } finally {
+      setSavingEdit(false)
     }
   }
 
@@ -278,21 +358,142 @@ export default function PuntosPalermoManager() {
                     </div>
                   </div>
 
-                  <Button
-                    variant="destructive"
-                    size="icon"
-                    className="absolute top-5 right-5 h-8 w-8 opacity-0 group-hover:opacity-100 shadow-md transition-opacity duration-200 rounded-full"
-                    onClick={() => handleDelete(prod)}
-                    title="Eliminar del catálogo"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  <div className="absolute top-5 right-5 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      className="h-8 w-8 shadow-md rounded-full bg-white/95 hover:bg-pink-50 text-pink-600 border border-pink-100"
+                      onClick={() => handleOpenEdit(prod)}
+                      title="Editar producto"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="icon"
+                      className="h-8 w-8 shadow-md rounded-full"
+                      onClick={() => handleDelete(prod)}
+                      title="Eliminar del catálogo"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </div>
       </CardContent>
+
+      {/* Modal para Editar Producto del Catálogo */}
+      <Dialog
+        open={Boolean(editingProduct)}
+        onOpenChange={(open) => {
+          if (!open && !savingEdit) {
+            setEditingProduct(null)
+            setEditImageFile(null)
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
+              <Pencil className="w-4 h-4 text-pink-600" />
+              Editar Producto de Canje
+            </DialogTitle>
+            <DialogDescription>
+              Modifica el nombre, los puntos requeridos o cambia la imagen del producto.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-product-name" className="text-sm font-semibold">
+                Nombre del Producto
+              </Label>
+              <Input
+                id="edit-product-name"
+                value={editNombre}
+                onChange={(e) => setEditNombre(e.target.value)}
+                disabled={savingEdit}
+                className="focus-visible:ring-pink-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-product-points" className="text-sm font-semibold">
+                Puntos para Canje
+              </Label>
+              <Input
+                id="edit-product-points"
+                type="number"
+                min="1"
+                value={editPuntos}
+                onChange={(e) => setEditPuntos(e.target.value === "" ? "" : Number(e.target.value))}
+                disabled={savingEdit}
+                className="focus-visible:ring-pink-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-product-image" className="text-sm font-semibold">
+                Cambiar Imagen (opcional)
+              </Label>
+              <label
+                htmlFor="edit-product-image"
+                className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-pink-200 dark:border-gray-600 rounded-xl cursor-pointer bg-gray-50/50 hover:bg-pink-50/20 dark:bg-gray-800 transition-colors px-3 text-center"
+              >
+                <Upload className="w-5 h-5 text-pink-500 mb-1" />
+                <p className="text-xs text-gray-600 dark:text-gray-300 truncate max-w-full">
+                  {editImageFile ? (
+                    <span className="font-semibold text-pink-600">{editImageFile.name}</span>
+                  ) : (
+                    <span>Haz clic para reemplazar la imagen actual</span>
+                  )}
+                </p>
+                <input
+                  id="edit-product-image"
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={savingEdit}
+                  onChange={(e) => setEditImageFile(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={savingEdit}
+              onClick={() => {
+                setEditingProduct(null)
+                setEditImageFile(null)
+              }}
+              className="rounded-xl"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSaveEdit}
+              disabled={savingEdit || !editNombre.trim() || !editPuntos}
+              className="bg-pink-600 hover:bg-pink-700 text-white font-bold rounded-xl"
+            >
+              {savingEdit ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Guardando...
+                </>
+              ) : (
+                "Guardar Cambios"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }

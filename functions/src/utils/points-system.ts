@@ -23,6 +23,73 @@ export const POINTS_CONFIG = {
   redemptionTiers: [] as RedemptionTier[],
 }
 
+/**
+ * Calcula el monto elegible de una orden para acumular Puntos Palermo.
+ * Solo considera productos del menú (descuentos aplicados incluidos), excluyendo
+ * siempre el costo de delivery sin importar en qué campo venga almacenado.
+ */
+export function getPointsEligibleAmount(orderData: Record<string, any> | null | undefined): number {
+  if (!orderData) return 0
+
+  const orderTotal = Number(orderData.total ?? 0)
+  const deliveryFee = Number(
+    orderData.deliveryFee ??
+    orderData.priceCalculation?.deliveryFee ??
+    orderData.delivery ??
+    orderData.valorDelivery ??
+    0
+  )
+
+  if (!Number.isFinite(orderTotal) || orderTotal <= 0) return 0
+  const safeDeliveryFee = Number.isFinite(deliveryFee) && deliveryFee > 0 ? deliveryFee : 0
+
+  return Math.max(0, orderTotal - safeDeliveryFee)
+}
+
+/**
+ * Determina si una orden cumple las condiciones de negocio para otorgar Puntos Palermo:
+ * - Tarjeta / Online (Mercado Pago, Khipu): cuando el pago está confirmado (`paymentStatus === "paid"`).
+ * - Transferencia: cuando el pago está confirmado (`paymentStatus === "paid"` o al pasar a `"En preparación"`).
+ * - Efectivo presencial / retiro en local: cuando es confirmado como pagado en local (`paymentStatus === "paid"`).
+ * - Efectivo con delivery: cuando el delivery entrega y el pedido pasa a `"Entregado"`.
+ */
+export function shouldAwardPointsForOrder(
+  orderData: Record<string, any> | null | undefined,
+  overrideStatus?: string
+): boolean {
+  if (!orderData) return false
+  if (orderData.pointsAdded) return false
+  if (!orderData.userId || orderData.customerType === 'guest') return false
+
+  const estado = String(overrideStatus ?? orderData.estado ?? '').trim()
+  if (estado === 'Cancelado' || estado === 'Pago Rechazado') return false
+
+  const paymentStatus = String(orderData.paymentStatus ?? '').toLowerCase().trim()
+  const metodoPago = String(orderData.metodoPago ?? orderData.paymentMethod ?? '').toLowerCase().trim()
+  const tipoEntrega = String(orderData.tipoEntrega ?? '').toLowerCase().trim()
+  const isDelivery = tipoEntrega === 'delivery' || Boolean(orderData.esDelivery)
+
+  const isCash = metodoPago.includes('efectivo') || metodoPago.includes('cash')
+  const isTransfer = metodoPago.includes('transfer')
+
+  if (isCash) {
+    if (isDelivery) {
+      // Efectivo + Delivery: solo cuando el pedido pasa a "Entregado"
+      return estado === 'Entregado'
+    }
+    // Efectivo + Presencial / Retiro en local: cuando es confirmado como pagado en local
+    return paymentStatus === 'paid'
+  }
+
+  if (isTransfer) {
+    // Transferencia: cuando el pago es confirmado
+    return paymentStatus === 'paid' || estado === 'En preparación'
+  }
+
+  // Tarjeta / Pagos online (Mercado Pago, Khipu, tarjeta POS): cuando el pago es confirmado
+  return paymentStatus === 'paid'
+}
+
 
 
 

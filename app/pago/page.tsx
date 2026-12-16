@@ -48,7 +48,7 @@ export default function PagoPage() {
       setBlocked(true)
     }
   }, [zones])
-  const [paymentMethod, setPaymentMethod] = useState("webpay")
+  const [paymentMethod, setPaymentMethod] = useState("mercadopago")
   const [isProcessing, setIsProcessing] = useState(false)
 
   const subtotal = getTotal()
@@ -109,14 +109,14 @@ export default function PagoPage() {
                 <CardContent className="pt-6">
                   <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod} className="space-y-4">
                     <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="webpay" id="webpay" />
+                      <RadioGroupItem value="mercadopago" id="mercadopago" />
                       <Label
-                        htmlFor="webpay"
+                        htmlFor="mercadopago"
                         className="flex items-center cursor-pointer flex-1 p-4 border border-gray-200 rounded-lg hover:bg-gray-50"
                       >
                         <CreditCard className="h-5 w-5 text-pink-600 mr-3" />
                         <div>
-                          <div className="font-medium text-gray-800">Webpay Plus</div>
+                          <div className="font-medium text-gray-800">Mercado Pago</div>
                           <div className="text-sm text-gray-500">Paga con tarjeta de crédito o débito</div>
                         </div>
                       </Label>

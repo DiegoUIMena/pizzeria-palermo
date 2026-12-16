@@ -28,6 +28,7 @@ import { httpsCallable } from "firebase/functions"
 import { collection, getDocs, query, where, doc, updateDoc, serverTimestamp } from "firebase/firestore"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig"
+import { CartPointsBanner } from "./CartPointsBanner"
 import { subscribeAgregadosConfig, type BebidasDisponiblesConfig, type SalsasDisponiblesConfig } from "@/lib/agregados-config"
 import { saveGuestOrderSession, buildGuestTrackingUrl } from "@/lib/guest-tracking-storage"
 
@@ -83,13 +84,14 @@ const Cart = ({ onClose }: CartProps) => {
     id: string
     orderNumber: number
     amount: number
+    preferenceId?: string
     guestAccessToken?: string
     guestTrackingToken?: string
   } | null>(null)
   const [mpPaymentError, setMpPaymentError] = useState<string | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
-  const [isRedirectingToWebpay, setIsRedirectingToWebpay] = useState(false)
-  const [redirectingProvider, setRedirectingProvider] = useState<'webpay' | 'khipu' | null>(null)
+  const [isRedirectingToPayment, setIsRedirectingToPayment] = useState(false)
+  const [redirectingProvider, setRedirectingProvider] = useState<'khipu' | null>(null)
   const [orderNumber, setOrderNumber] = useState(Math.floor(Math.random() * 100000))
   const [confirmedTotal, setConfirmedTotal] = useState(0)
   const [guestTrackingUrl, setGuestTrackingUrl] = useState("")
@@ -113,40 +115,26 @@ const Cart = ({ onClose }: CartProps) => {
     cocaBotellaZero: true,
   })
 
-  // Crear overlay directamente en el DOM cuando se activa WebPay o Khipu
+  // Crear overlay directamente en el DOM cuando se redirige a Khipu
   useEffect(() => {
-    console.log("🎨 Estado isRedirectingToWebpay cambió a:", isRedirectingToWebpay, "con proveedor:", redirectingProvider)
-
-    if (isRedirectingToWebpay && redirectingProvider) {
-      console.log("🎨 Creando overlay directamente en el DOM. Proveedor detectado:", redirectingProvider)
-
+    if (isRedirectingToPayment && redirectingProvider) {
       // Eliminar el overlay si ya existe para evitar duplicados en el DOM
-      const existingOverlay = document.getElementById('webpay-redirect-overlay')
+      const existingOverlay = document.getElementById('payment-redirect-overlay')
       if (existingOverlay) {
         existingOverlay.remove()
       }
 
-      // Evaluar textos e ícono ANTES de construir el HTML
-      const isKhipu = redirectingProvider === 'khipu'
-      const titulo = isKhipu ? 'Redirigiendo a Khipu' : 'Procesando pago'
-      const descripcion = isKhipu
-        ? 'Estás siendo redirigido a Khipu para completar tu transferencia bancaria de forma segura'
-        : 'Estás siendo redirigido a Webpay Plus para completar tu pago de forma segura'
+      const titulo = 'Redirigiendo a Khipu'
+      const descripcion = 'Estás siendo redirigido a Khipu para completar tu transferencia bancaria de forma segura'
 
-      // Ícono: banco para Khipu, tarjeta para Webpay
-      const iconoSvg = isKhipu
-        ? `<svg style="width:3rem;height:3rem;margin:0 auto;color:#ec4899;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      const iconoSvg = `<svg style="width:3rem;height:3rem;margin:0 auto;color:#ec4899;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
              <path stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
                d="M3 21h18M3 10h18M3 7l9-4 9 4M4 10v11M8 10v11M12 10v11M16 10v11M20 10v11"/>
-           </svg>`
-        : `<svg style="width:3rem;height:3rem;margin:0 auto;color:#ec4899;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-             <rect x="2" y="5" width="20" height="14" rx="2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-             <line x1="2" y1="10" x2="22" y2="10" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
            </svg>`
 
       // Crear el overlay
       const overlay = document.createElement('div')
-      overlay.id = 'webpay-redirect-overlay'
+      overlay.id = 'payment-redirect-overlay'
       overlay.style.cssText = `
         position: fixed;
         inset: 0;
@@ -224,14 +212,14 @@ const Cart = ({ onClose }: CartProps) => {
       `
 
       // Eliminar el style tag si ya existe para asegurar que se actualicen las reglas CSS
-      const existingStyle = document.getElementById('webpay-overlay-styles')
+      const existingStyle = document.getElementById('payment-overlay-styles')
       if (existingStyle) {
         existingStyle.remove()
       }
 
       // Agregar animaciones CSS usando clases para garantizar compatibilidad
       const style = document.createElement('style')
-      style.id = 'webpay-overlay-styles'
+      style.id = 'payment-overlay-styles'
       style.textContent = `
         @keyframes khipu-spin {
           0% { transform: rotate(0deg); }
@@ -255,19 +243,19 @@ const Cart = ({ onClose }: CartProps) => {
 
       // Cleanup: remover el overlay y el style tag cuando el componente se desmonte o el estado cambie
       return () => {
-        const existingOverlay = document.getElementById('webpay-redirect-overlay')
+        const existingOverlay = document.getElementById('payment-redirect-overlay')
         if (existingOverlay) {
           existingOverlay.remove()
           console.log("🗑️ Overlay removido del DOM")
         }
-        const styleTag = document.getElementById('webpay-overlay-styles')
+        const styleTag = document.getElementById('payment-overlay-styles')
         if (styleTag) {
           styleTag.remove()
           console.log("🗑️ Estilos del overlay removidos")
         }
       }
     }
-  }, [isRedirectingToWebpay, redirectingProvider])
+  }, [isRedirectingToPayment, redirectingProvider])
 
 
   useEffect(() => {
@@ -405,6 +393,8 @@ const Cart = ({ onClose }: CartProps) => {
   const discountAmount = discountFromCode
   const totalFinal = Math.max(0, (serverCalculation?.total ?? 0) - discountAmount)
   const isServerTotalReady = Boolean(serverCalculation)
+  const hasCanjeItems = items.some((item) => Boolean(item.isCanje))
+  const isDirectCanjeOrder = hasCanjeItems && isServerTotalReady && totalFinal === 0
   const showCalculatingTotal = isServerCalcLoading && !isServerTotalReady
 
   const toggleItemExpansion = (itemId: string) => {
@@ -524,10 +514,10 @@ const Cart = ({ onClose }: CartProps) => {
 
   // Forzar método de pago Efectivo si el total es $0 por ser solo canjes retirados en local
   useEffect(() => {
-    if (totalFinal === 0 && paymentMethod !== "efectivo") {
+    if (isDirectCanjeOrder && paymentMethod !== "efectivo") {
       setPaymentMethod("efectivo")
     }
-  }, [totalFinal, paymentMethod])
+  }, [isDirectCanjeOrder, paymentMethod])
 
   // Función para determinar si el botón de pago debe estar deshabilitado
   const isPaymentButtonDisabled = () => {
@@ -1084,24 +1074,6 @@ const Cart = ({ onClose }: CartProps) => {
 
     setIsProcessing(true)
 
-    // Si el método de pago es Webpay, mostrar indicador de redirección ANTES de procesar
-    if (paymentMethod === "webpay") {
-      console.log("🔄 Mostrando indicador de redirección a WebPay")
-      setRedirectingProvider("webpay")
-      setIsRedirectingToWebpay(true)
-
-      // Usar requestAnimationFrame para asegurar que el navegador pinte el overlay
-      // antes de continuar con el procesamiento
-      await new Promise(resolve => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            setTimeout(resolve, 50)
-          })
-        })
-      })
-      console.log("🎨 Overlay debería estar visible ahora")
-    }
-
     try {
       // Crear el pedido en Firestore
       console.log(`🔵 === CREANDO PEDIDO ===`)
@@ -1349,10 +1321,28 @@ const Cart = ({ onClose }: CartProps) => {
           return
         }
 
+        let mpPreferenceId: string | undefined = undefined
+        try {
+          const createPrefFn = httpsCallable(functions, "createMercadoPagoPreference")
+          const prefReturnUrl = `${window.location.origin}/seguimiento`
+          const prefRes = await createPrefFn({
+            orderId: result.id,
+            returnUrl: prefReturnUrl,
+            guestAccessToken: guestToken,
+          })
+          const prefData = prefRes.data as { success?: boolean; preferenceId?: string }
+          if (prefData?.success && prefData?.preferenceId) {
+            mpPreferenceId = prefData.preferenceId
+          }
+        } catch (prefErr) {
+          console.warn("⚠️ No se pudo crear preferencia de Wallet MP (se mantiene pago con tarjeta):", prefErr)
+        }
+
         setMpPendingOrder({
           id: result.id,
           orderNumber: result.orderNumber,
           amount: totalFinal,
+          preferenceId: mpPreferenceId,
           guestAccessToken: guestToken,
           guestTrackingToken: !isAuthenticated ? result.guestTrackingToken : undefined,
         })
@@ -1366,7 +1356,7 @@ const Cart = ({ onClose }: CartProps) => {
           console.log('🔵 Order ID:', result.id)
           console.log('🔵 Total Final:', totalFinal)
           setRedirectingProvider("khipu")
-          setIsRedirectingToWebpay(true)
+          setIsRedirectingToPayment(true)
 
           const returnUrl = `${window.location.origin}/pago/khipu-return`
           console.log('🔵 Return URL:', returnUrl)
@@ -1415,7 +1405,7 @@ const Cart = ({ onClose }: CartProps) => {
           }
         } catch (khipuError: any) {
           console.error('🔴 Error iniciando Khipu:', khipuError)
-          setIsRedirectingToWebpay(false)
+          setIsRedirectingToPayment(false)
           setRedirectingProvider(null)
 
           const errorMessage = khipuError.message ||
@@ -1475,7 +1465,7 @@ const Cart = ({ onClose }: CartProps) => {
       console.error("🔴 Error al crear el pedido:", error)
 
       // Ocultar overlay de Webpay si estaba visible
-      setIsRedirectingToWebpay(false)
+      setIsRedirectingToPayment(false)
       setRedirectingProvider(null)
 
       // Mostrar error al usuario
@@ -1488,7 +1478,7 @@ const Cart = ({ onClose }: CartProps) => {
     } finally {
       setIsProcessing(false)
       // Asegurar que el overlay se oculte siempre
-      setIsRedirectingToWebpay(false)
+      setIsRedirectingToPayment(false)
       setRedirectingProvider(null)
     }
   }
@@ -2212,6 +2202,7 @@ const Cart = ({ onClose }: CartProps) => {
       paymentType?: string
       issuerId?: string | number
       installments?: number
+      deviceId?: string
       payer: {
         email: string
         identification?: {
@@ -2230,6 +2221,7 @@ const Cart = ({ onClose }: CartProps) => {
           paymentType: formData.paymentType,
           issuerId: formData.issuerId,
           installments: formData.installments,
+          deviceId: formData.deviceId,
           payer: formData.payer,
           guestAccessToken: mpPendingOrder.guestAccessToken,
         })
@@ -2323,6 +2315,7 @@ const Cart = ({ onClose }: CartProps) => {
             amount={mpPendingOrder.amount}
             payerEmail={payerEmail}
             orderNumber={mpPendingOrder.orderNumber}
+            preferenceId={mpPendingOrder.preferenceId}
             onSubmitPayment={handleMercadoPagoBrickSubmit}
             errorMessage={mpPaymentError}
           />
@@ -2493,7 +2486,7 @@ const Cart = ({ onClose }: CartProps) => {
               </div>
             )}
 
-            {totalFinal === 0 ? (
+            {isDirectCanjeOrder ? (
               <div className="p-4 bg-green-50 border border-green-200 rounded-2xl text-center space-y-2.5 shadow-sm">
                 <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center text-green-600 mx-auto">
                   <CheckCircle className="w-6 h-6 animate-pulse" />
@@ -3638,6 +3631,14 @@ const Cart = ({ onClose }: CartProps) => {
               <div className="text-xs text-red-600 text-center mt-2">{serverCalcError}</div>
             )}
           </div>
+
+          {/* Banner informativo de acumulación de Puntos Palermo (solo productos, sin delivery) */}
+          <CartPointsBanner
+            amount={isServerTotalReady ? Math.max(0, subtotal - discountAmount) : Math.max(0, localSubtotal - discountAmount)}
+            isAuthenticated={isAuthenticated}
+            userRut={user?.rut}
+            isLoading={showCalculatingTotal}
+          />
 
           {/* Botones para elegir entre Retirar y Delivery */}
           <div className="bg-white rounded-lg p-2 sm:p-4 border border-gray-200">

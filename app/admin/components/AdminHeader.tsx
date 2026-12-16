@@ -15,7 +15,8 @@ import { Home, ShoppingCart, Package, BarChart3, Settings, LogOut, User, MapPin,
 import { useTheme } from "next-themes"
 import { useEffect, useState, useRef } from 'react'
 import { httpsCallable } from "firebase/functions"
-import { functions } from "@/lib/firebase"
+import { collection, onSnapshot, query, where } from "firebase/firestore"
+import { functions, db } from "@/lib/firebase"
 import { useAuth } from "@/app/context/AuthContext"
 import AdminUsersModal from "./AdminUsersModal"
 
@@ -72,24 +73,40 @@ export default function AdminHeader() {
     setOpenUserMenu(false)
   }, [pathname])
 
-  // Consulta económica de contactos pendientes (sin listener permanente)
+  // Escuchar en tiempo real los contactos pendientes (registrados o invitados)
   useEffect(() => {
-    const fetchPendingContactsCount = async () => {
+    let isActive = true
+    const fetchFallbackCount = async () => {
       try {
         const obtenerConteoFn = httpsCallable(functions, "obtenerConteoPendientes")
         const res = await obtenerConteoFn()
-        setPendingContactsCount((res.data as { count: number }).count)
+        if (isActive) {
+          setPendingContactsCount((res.data as { count: number }).count)
+        }
       } catch (error) {
         console.error("Error al obtener conteo de contactos pendientes:", error)
       }
     }
 
-    fetchPendingContactsCount()
-    
-    // Consultar cada 2 minutos
-    const interval = setInterval(fetchPendingContactsCount, 120000)
-    return () => clearInterval(interval)
-  }, [pathname])
+    const q = query(collection(db, "contactos"), where("estado", "==", "Pendiente"))
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        if (!isActive) return
+        const count = snapshot.docs.filter((d) => !d.data()?.archivado).length
+        setPendingContactsCount(count)
+      },
+      () => {
+        // Fallback a Cloud Function si las reglas de Firestore bloquean lectura directa
+        fetchFallbackCount()
+      }
+    )
+
+    return () => {
+      isActive = false
+      unsubscribe()
+    }
+  }, [])
 
   const navigation = [
     { name: "Dashboard", href: "/admin", icon: Home },
@@ -238,8 +255,11 @@ export default function AdminHeader() {
                     <Icon className="w-4 h-4 shrink-0" />
                     <span>{item.name}</span>
                     {item.name === "Contacto" && pendingContactsCount > 0 && (
-                      <span className="ml-1 px-1.5 py-0.5 text-[10px] font-bold text-white bg-red-500 rounded-full animate-pulse">
-                        {pendingContactsCount}
+                      <span
+                        title={`${pendingContactsCount} mensaje(s) pendiente(s) por revisar`}
+                        className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 flex items-center justify-center text-[10px] font-bold text-white bg-red-600 rounded-full shadow-md ring-2 ring-white dark:ring-gray-900"
+                      >
+                        {pendingContactsCount > 99 ? "99+" : pendingContactsCount}
                       </span>
                     )}
                   </Button>

@@ -2,7 +2,7 @@ import * as admin from 'firebase-admin';
 import * as logger from 'firebase-functions/logger';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { PaymentProviderType, PaymentDetails, Order } from '../types/orders';
-import { addPointsToUser } from '../utils/points-system';
+import { addPointsToUser, getPointsEligibleAmount } from '../utils/points-system';
 
 // Helper para aplanar los items de promociones y combos en sus subproductos constituyentes
 export function flattenOrderItems(items: any[]): any[] {
@@ -363,13 +363,17 @@ export class OrderProcessingService {
     // 3. Ejecutar operaciones secundarias fuera de la transacción (Recuperables)
     if (orderData.customerType !== 'guest' && orderData.userId) {
       try {
-        const orderTotal = orderData.total || 0;
+        const orderTotal = Number(orderData.total || 0);
+        // Los Puntos Palermo solo se acumulan por productos del menú, excluyendo el costo de delivery
+        const pointsEligibleAmount = getPointsEligibleAmount(orderData);
         logger.info('processPaymentSuccess: Otorgando puntos de fidelidad Palermo', {
           userId: orderData.userId,
           orderId,
-          orderTotal
+          orderTotal,
+          deliveryFee: orderTotal - pointsEligibleAmount,
+          pointsEligibleAmount
         });
-        await addPointsToUser(orderData.userId, orderTotal, orderId);
+        await addPointsToUser(orderData.userId, pointsEligibleAmount, orderId);
         
         await orderRef.update({
           pointsAdded: true,

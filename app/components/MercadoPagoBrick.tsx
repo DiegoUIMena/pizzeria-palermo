@@ -8,12 +8,14 @@ interface MercadoPagoBrickProps {
   amount: number
   payerEmail: string
   orderNumber?: number
+  preferenceId?: string
   onSubmitPayment: (formData: {
     token: string
     paymentMethodId: string
     paymentType?: string
     issuerId?: string | number
     installments?: number
+    deviceId?: string
     payer: {
       email: string
       identification?: {
@@ -32,6 +34,7 @@ export const MercadoPagoBrick = React.memo(function MercadoPagoBrick({
   amount,
   payerEmail,
   orderNumber,
+  preferenceId,
   onSubmitPayment,
   errorMessage,
 }: MercadoPagoBrickProps) {
@@ -64,6 +67,17 @@ export const MercadoPagoBrick = React.memo(function MercadoPagoBrick({
       initMercadoPago(publicKey, { locale: "es-CL" })
       isMpInitialized = true
     }
+
+    // Cargar script de seguridad de Mercado Pago para generar Device ID (window.MP_DEVICE_SESSION_ID)
+    if (typeof document !== "undefined" && !document.getElementById("mp-security-js")) {
+      const script = document.createElement("script")
+      script.id = "mp-security-js"
+      script.src = "https://www.mercadopago.com/v2/security.js"
+      script.setAttribute("view", "checkout")
+      script.async = true
+      document.head.appendChild(script)
+    }
+
     setSdkReady(true)
   }, [])
 
@@ -72,11 +86,12 @@ export const MercadoPagoBrick = React.memo(function MercadoPagoBrick({
   const initialization = useMemo(
     () => ({
       amount: roundedAmount,
+      ...(preferenceId ? { preferenceId } : {}),
       payer: {
         email: payerEmail || undefined,
       },
     }),
-    [roundedAmount, payerEmail]
+    [roundedAmount, payerEmail, preferenceId]
   )
 
   const customization = useMemo(
@@ -84,6 +99,7 @@ export const MercadoPagoBrick = React.memo(function MercadoPagoBrick({
       paymentMethods: {
         creditCard: "all" as const,
         debitCard: "all" as const,
+        ...(preferenceId ? { mercadoPago: "all" as const } : {}),
         maxInstallments: 12,
       },
       visual: {
@@ -92,23 +108,31 @@ export const MercadoPagoBrick = React.memo(function MercadoPagoBrick({
         },
       },
     }),
-    []
+    [preferenceId]
   )
 
   const handleBrickSubmit = useCallback(
     async ({ selectedPaymentMethod, formData }: any) => {
       setBrickError(null)
+      if (selectedPaymentMethod === "wallet_purchase") {
+        // Mercado Pago maneja la redirección automáticamente cuando se elige dinero en cuenta
+        return
+      }
       const raw = formData as any
       if (!raw?.token || !raw?.payment_method_id) {
         setBrickError("No se pudieron validar los datos de la tarjeta. Intenta nuevamente.")
         return
       }
+      const deviceId =
+        typeof window !== "undefined" ? (window as any).MP_DEVICE_SESSION_ID : undefined
+
       await onSubmitRef.current({
         token: String(raw.token),
         paymentMethodId: String(raw.payment_method_id),
         paymentType: selectedPaymentMethod || raw.payment_type_id,
         issuerId: raw.issuer_id,
         installments: Number(raw.installments) || 1,
+        deviceId: deviceId ? String(deviceId) : undefined,
         payer: {
           email: String(raw.payer?.email || payerEmailRef.current || ""),
           identification: raw.payer?.identification,

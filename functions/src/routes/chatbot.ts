@@ -16,6 +16,7 @@ import { incrementMessageCount, incrementSessionCount } from '../services/metric
 import { logChatInteraction } from '../services/logService';
 import { logUnansweredQuestion } from '../services/unansweredQuestionsService';
 import { extractKeywords, isQuestion } from '../services/normalize';
+import { generatePalermitoResponse } from '../services/palermitoAi.service';
 
 const db = admin.firestore();
 
@@ -360,7 +361,41 @@ export async function handleChatbotMessage(data: any): Promise<ChatbotResponse> 
       };
     }
 
-    // 4. Cargar intents del tenant
+    // 3.6 Enrutador híbrido (IA / Manual) leyendo chatbotMode en /tenants/pizzeria-palermo
+    let chatbotMode: 'ai' | 'manual' = 'manual';
+    if (tenantId === 'pizzeria-palermo') {
+      chatbotMode = tenantData?.chatbotMode === 'ai' ? 'ai' : 'manual';
+    } else {
+      const modeDoc = await db.collection('tenants').doc('pizzeria-palermo').get();
+      const modeData = modeDoc.data();
+      chatbotMode = (modeData?.chatbotMode || tenantData?.chatbotMode) === 'ai' ? 'ai' : 'manual';
+    }
+
+    if (chatbotMode === 'ai') {
+      const aiResponse = await generatePalermitoResponse(userMessage, tenantId);
+      if (aiResponse) {
+        await logChatInteraction(tenantId, {
+          sessionId,
+          userMessage,
+          detectedIntent: 'palermito_ai',
+          botResponse: aiResponse,
+          responseType: 'normal',
+          confidence: 1,
+        });
+
+        await incrementMessageCount(tenantId, 'palermito_ai');
+
+        return {
+          response: aiResponse,
+          sessionId,
+          intent: 'palermito_ai',
+          confidence: 1,
+        };
+      }
+      // Si la IA no devolvió respuesta (ej. sin API key o error), cae limpiamente al modo manual.
+    }
+
+    // 4. Cargar intents del tenant (Modo Manual - lógica preestablecida)
     const intents = await getAllIntents(tenantId);
 
     if (intents.length === 0) {
@@ -449,7 +484,7 @@ export async function handleChatbotMessage(data: any): Promise<ChatbotResponse> 
       detectedIntent: finalIntent?.intent || null,
       botResponse: responseSelection.response,
       responseType: responseSelection.responseType,
-      confidence: intentMatch?.confidence
+      confidence: intentMatch?.confidence ?? 0
     });
 
     // 13. Actualizar métricas

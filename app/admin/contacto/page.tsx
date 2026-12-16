@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from "react"
 import { httpsCallable } from "firebase/functions"
-import { functions } from "@/lib/firebase"
+import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth"
+import { functions, auth } from "@/lib/firebase"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -41,11 +42,15 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   RefreshCw,
   MessageSquare,
   Clock,
   User,
   AlertTriangle,
+  Trash2,
+  Lock,
 } from "lucide-react"
 import { Contacto, RespuestaContacto, AuditoriaContacto } from "@/functions/src/types/contact"
 
@@ -94,6 +99,7 @@ export default function AdminContactoPage() {
   const [pagesStack, setPagesStack] = useState<string[]>([])
   
   // Filtros
+  const [showFilters, setShowFilters] = useState(false)
   const [filtroEstado, setFiltroEstado] = useState<string>("all")
   const [filtroTipo, setFiltroTipo] = useState<string>("all")
   const [filtroLeido, setFiltroLeido] = useState<string>("all")
@@ -110,6 +116,14 @@ export default function AdminContactoPage() {
   const [auditoria, setAuditoria] = useState<AuditoriaContacto[]>([])
   const [isDetailLoading, setIsDetailLoading] = useState(false)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const [showRespuestas, setShowRespuestas] = useState(false)
+  const [showAuditoria, setShowAuditoria] = useState(false)
+
+  // Estado de eliminación con contraseña de administrador
+  const [contactoToDelete, setContactoToDelete] = useState<Contacto | null>(null)
+  const [deletePassword, setDeletePassword] = useState("")
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   // Editor de Respuesta
   const [respuestaMensaje, setRespuestaMensaje] = useState("")
@@ -210,10 +224,69 @@ export default function AdminContactoPage() {
   }
 
   // Abrir detalle
+  const handleRequestDelete = (contacto: Contacto) => {
+    setContactoToDelete(contacto)
+    setDeletePassword("")
+    setDeleteError(null)
+  }
+
+  const handleConfirmDelete = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!contactoToDelete) return
+
+    const currentUser = auth.currentUser
+    if (!currentUser || !currentUser.email) {
+      setDeleteError("No se encontró una sesión de administrador activa.")
+      return
+    }
+    if (!deletePassword.trim()) {
+      setDeleteError("Ingresa tu contraseña de administrador para continuar.")
+      return
+    }
+
+    setIsDeleting(true)
+    setDeleteError(null)
+    try {
+      // Reautenticar al administrador con su contraseña actual
+      const credential = EmailAuthProvider.credential(currentUser.email, deletePassword)
+      await reauthenticateWithCredential(currentUser, credential)
+
+      // Eliminar mensaje en el backend vía Cloud Function
+      const eliminarContactoFn = httpsCallable(functions, "eliminarContacto")
+      await eliminarContactoFn({ contactoId: contactoToDelete.id })
+
+      setContactos((prev) => prev.filter((c) => c.id !== contactoToDelete.id))
+      if (selectedContacto?.id === contactoToDelete.id) {
+        setIsDetailOpen(false)
+        setSelectedContacto(null)
+      }
+
+      toast({
+        title: "Mensaje eliminado",
+        description: `Se eliminó permanentemente el mensaje de ${contactoToDelete.nombre}.`,
+      })
+      setContactoToDelete(null)
+      setDeletePassword("")
+    } catch (error: any) {
+      const code = error?.code || ""
+      if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+        setDeleteError("Contraseña incorrecta. Intenta nuevamente.")
+      } else if (code === "auth/too-many-requests") {
+        setDeleteError("Demasiados intentos fallidos. Espera unos minutos.")
+      } else {
+        setDeleteError(error?.message || "No se pudo eliminar el mensaje.")
+      }
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
   const handleOpenDetail = async (contacto: Contacto) => {
     setSelectedContacto(contacto)
     setIsDetailLoading(true)
     setIsDetailOpen(true)
+    setShowRespuestas(false)
+    setShowAuditoria(false)
     setRespuestaMensaje("")
     setObservacionesInternas("")
 
@@ -401,16 +474,37 @@ export default function AdminContactoPage() {
         </Button>
       </div>
 
-      {/* Panel de Filtros y Búsqueda */}
+      {/* Panel de Filtros y Búsqueda (Colapsable) */}
       <Card className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm">
-        <CardHeader className="pb-4">
-          <CardTitle className="text-lg font-bold text-gray-850 dark:text-white flex items-center gap-2">
-            <Filter className="h-5 w-5 text-gray-500" />
-            Búsqueda y Filtros
-          </CardTitle>
-          <CardDescription>Busca o filtra las solicitudes de acuerdo a tus necesidades.</CardDescription>
+        <CardHeader
+          className="py-4 cursor-pointer select-none flex flex-row items-center justify-between gap-4 hover:bg-gray-50/60 dark:hover:bg-gray-800/30 transition-colors rounded-2xl"
+          onClick={() => setShowFilters((prev) => !prev)}
+        >
+          <div>
+            <CardTitle className="text-base sm:text-lg font-bold text-gray-850 dark:text-white flex items-center gap-2">
+              <Filter className="h-5 w-5 text-gray-500" />
+              Búsqueda y Filtros
+            </CardTitle>
+            <CardDescription>
+              {showFilters
+                ? "Busca o filtra las solicitudes de acuerdo a tus necesidades."
+                : "Haz clic para desplegar las opciones de búsqueda y filtrado."}
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="shrink-0 flex items-center gap-1 text-gray-600 dark:text-gray-300"
+          >
+            <span className="text-xs font-semibold hidden sm:inline">
+              {showFilters ? "Ocultar" : "Mostrar"}
+            </span>
+            {showFilters ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </Button>
         </CardHeader>
-        <CardContent>
+        {showFilters && (
+          <CardContent className="pt-0">
           <form onSubmit={handleSearchSubmit} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
               
@@ -540,6 +634,7 @@ export default function AdminContactoPage() {
             </div>
           </form>
         </CardContent>
+        )}
       </Card>
 
       {/* Listado de Contactos (Tabla Paginada) */}
@@ -647,19 +742,34 @@ export default function AdminContactoPage() {
                         })}
                       </TableCell>
 
-                      {/* Botón Ver */}
+                      {/* Botones Ver y Eliminar */}
                       <TableCell className="text-center">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleOpenDetail(contacto)
-                          }}
-                          className="h-8 w-8 text-pink-650 hover:bg-pink-550/10 hover:text-pink-600 rounded-full"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
+                        <div className="flex items-center justify-center gap-1">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title="Ver mensaje"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleOpenDetail(contacto)
+                            }}
+                            className="h-8 w-8 text-pink-650 hover:bg-pink-550/10 hover:text-pink-600 rounded-full"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title="Eliminar mensaje"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleRequestDelete(contacto)
+                            }}
+                            className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30 rounded-full"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))
@@ -818,90 +928,120 @@ export default function AdminContactoPage() {
                     <h3 className="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-wider">
                       Mensaje Original
                     </h3>
-                    <div className="bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl p-4 text-sm whitespace-pre-line leading-relaxed shadow-inner">
+                    <div className="bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl p-5 italic font-serif text-lg sm:text-xl text-gray-800 dark:text-gray-100 whitespace-pre-line leading-relaxed shadow-inner">
                       {selectedContacto.mensajeOriginal}
                     </div>
                   </div>
 
-                  {/* Historial Completo de Respuestas */}
-                  <div className="space-y-3">
-                    <h3 className="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
-                      <MessageSquare className="h-4 w-4 text-pink-600" />
-                      Historial de Respuestas ({respuestas.length})
-                    </h3>
-                    
-                    {respuestas.length === 0 ? (
-                      <p className="text-xs text-gray-400 dark:text-gray-500 italic">
-                        No se han enviado respuestas anteriores a este contacto.
-                      </p>
-                    ) : (
-                      <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-                        {respuestas.map((r) => (
-                          <div
-                            key={r.id}
-                            className="bg-pink-50/30 dark:bg-pink-950/10 border border-pink-100 dark:border-pink-900/40 rounded-xl p-4 space-y-2"
-                          >
-                            <div className="flex justify-between items-center text-xs text-gray-500 dark:text-gray-400 border-b border-pink-100/50 dark:border-pink-900/20 pb-1.5">
-                              <span>
-                                <strong>De:</strong> {r.administradorNombre} ({r.administradorCorreo})
-                              </span>
-                              <span className="flex items-center gap-1 font-semibold text-gray-400">
-                                <Clock className="h-3 w-3" />
-                                {new Date(r.fecha).toLocaleString("es-CL")}
-                              </span>
-                            </div>
-                            <div className="text-sm whitespace-pre-line text-gray-800 dark:text-gray-200 leading-relaxed">
-                              {r.mensaje}
-                            </div>
-                            {r.observacionesInternas && (
-                              <div className="text-xs bg-gray-100 dark:bg-gray-800 p-2 rounded-lg text-gray-600 dark:text-gray-400 border border-gray-200/50">
-                                <strong>Observaciones Internas:</strong> {r.observacionesInternas}
+                  {/* Historial Completo de Respuestas (Colapsable) */}
+                  <div className="border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowRespuestas((prev) => !prev)}
+                      className="w-full flex items-center justify-between px-4 py-3 bg-gray-50/70 dark:bg-gray-800/40 hover:bg-gray-100/70 dark:hover:bg-gray-800/70 transition-colors"
+                    >
+                      <span className="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                        <MessageSquare className="h-4 w-4 text-pink-600" />
+                        Historial de Respuestas ({respuestas.length})
+                      </span>
+                      <span className="flex items-center gap-1 text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        {showRespuestas ? "Ocultar" : "Ver"}
+                        {showRespuestas ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                      </span>
+                    </button>
+
+                    {showRespuestas && (
+                      <div className="p-4 border-t border-gray-200 dark:border-gray-800">
+                        {respuestas.length === 0 ? (
+                          <p className="text-xs text-gray-400 dark:text-gray-500 italic">
+                            No se han enviado respuestas anteriores a este contacto.
+                          </p>
+                        ) : (
+                          <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                            {respuestas.map((r) => (
+                              <div
+                                key={r.id}
+                                className="bg-pink-50/30 dark:bg-pink-950/10 border border-pink-100 dark:border-pink-900/40 rounded-xl p-4 space-y-2"
+                              >
+                                <div className="flex justify-between items-center text-xs text-gray-500 dark:text-gray-400 border-b border-pink-100/50 dark:border-pink-900/20 pb-1.5">
+                                  <span>
+                                    <strong>De:</strong> {r.administradorNombre} ({r.administradorCorreo})
+                                  </span>
+                                  <span className="flex items-center gap-1 font-semibold text-gray-400">
+                                    <Clock className="h-3 w-3" />
+                                    {new Date(r.fecha).toLocaleString("es-CL")}
+                                  </span>
+                                </div>
+                                <div className="text-sm whitespace-pre-line text-gray-800 dark:text-gray-200 leading-relaxed">
+                                  {r.mensaje}
+                                </div>
+                                {r.observacionesInternas && (
+                                  <div className="text-xs bg-gray-100 dark:bg-gray-800 p-2 rounded-lg text-gray-600 dark:text-gray-400 border border-gray-200/50">
+                                    <strong>Observaciones Internas:</strong> {r.observacionesInternas}
+                                  </div>
+                                )}
+                                <div className="flex items-center justify-between text-[11px] pt-1">
+                                  <span className="font-semibold">
+                                    Destino: {r.emailDestino}
+                                  </span>
+                                  {r.emailEnviado ? (
+                                    <span className="text-green-600 font-bold flex items-center gap-0.5">
+                                      ✓ Correo enviado (SMTP)
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className="text-red-500 font-bold flex items-center gap-0.5"
+                                      title={r.errorSMTP || "Error en el servidor SMTP"}
+                                    >
+                                      ⚠ Falló envío de correo: {r.errorSMTP || "Error SMTP"}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                            )}
-                            <div className="flex items-center justify-between text-[11px] pt-1">
-                              <span className="font-semibold">
-                                Destino: {r.emailDestino}
-                              </span>
-                              {r.emailEnviado ? (
-                                <span className="text-green-600 font-bold flex items-center gap-0.5">
-                                  ✓ Correo enviado (SMTP)
-                                </span>
-                              ) : (
-                                <span
-                                  className="text-red-500 font-bold flex items-center gap-0.5"
-                                  title={r.errorSMTP || "Error en el servidor SMTP"}
-                                >
-                                  ⚠ Falló envío de correo: {r.errorSMTP || "Error SMTP"}
-                                </span>
-                              )}
-                            </div>
+                            ))}
                           </div>
-                        ))}
+                        )}
                       </div>
                     )}
                   </div>
 
-                  {/* Historial de Auditoría Interna */}
-                  <div className="space-y-2">
-                    <h3 className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">
-                      Auditoría e Historial de Actividades
-                    </h3>
-                    <div className="bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-850 rounded-xl p-3 max-h-[140px] overflow-y-auto text-xs space-y-1.5">
-                      {auditoria.map((a) => (
-                        <div key={a.id} className="flex items-start justify-between gap-4 py-1 border-b border-gray-150/40 dark:border-gray-800 last:border-0">
-                          <div>
-                            <span className="font-bold text-gray-700 dark:text-gray-300">[{a.accion}]</span>{" "}
-                            <span className="text-gray-600 dark:text-gray-400">{a.detalles}</span>
-                          </div>
-                          <span className="text-[10px] text-gray-400 dark:text-gray-500 whitespace-nowrap">
-                            {new Date(a.fecha).toLocaleString("es-CL", {
-                              dateStyle: "short",
-                              timeStyle: "short",
-                            })} - {a.usuarioNombre}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                  {/* Historial de Auditoría Interna (Colapsable) */}
+                  <div className="border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowAuditoria((prev) => !prev)}
+                      className="w-full flex items-center justify-between px-4 py-2.5 bg-gray-50/70 dark:bg-gray-800/40 hover:bg-gray-100/70 dark:hover:bg-gray-800/70 transition-colors"
+                    >
+                      <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                        Auditoría e Historial de Actividades ({auditoria.length})
+                      </span>
+                      <span className="flex items-center gap-1 text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        {showAuditoria ? "Ocultar" : "Ver"}
+                        {showAuditoria ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                      </span>
+                    </button>
+                    {showAuditoria && (
+                      <div className="bg-gray-50 dark:bg-gray-950 border-t border-gray-200 dark:border-gray-850 p-3 max-h-[160px] overflow-y-auto text-xs space-y-1.5">
+                        {auditoria.length === 0 ? (
+                          <p className="text-gray-400 italic">Sin registros de auditoría.</p>
+                        ) : (
+                          auditoria.map((a) => (
+                            <div key={a.id} className="flex items-start justify-between gap-4 py-1 border-b border-gray-150/40 dark:border-gray-800 last:border-0">
+                              <div>
+                                <span className="font-bold text-gray-700 dark:text-gray-300">[{a.accion}]</span>{" "}
+                                <span className="text-gray-600 dark:text-gray-400">{a.detalles}</span>
+                              </div>
+                              <span className="text-[10px] text-gray-400 dark:text-gray-500 whitespace-nowrap">
+                                {new Date(a.fecha).toLocaleString("es-CL", {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                })} - {a.usuarioNombre}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Panel Redactar Nueva Respuesta */}
@@ -967,6 +1107,57 @@ export default function AdminContactoPage() {
 
         </DialogContent>
       </Dialog>
+
+      {/* Modal de Confirmación de Eliminación (mismo diseño minimalista de Acceso Administrador) */}
+      {Boolean(contactoToDelete) && (
+        <div
+          className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !isDeleting) {
+              setContactoToDelete(null)
+              setDeletePassword("")
+              setDeleteError(null)
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isDeleting) {
+              setContactoToDelete(null)
+              setDeletePassword("")
+              setDeleteError(null)
+            }
+          }}
+        >
+          <form
+            onSubmit={handleConfirmDelete}
+            className="w-full max-w-[340px] bg-white dark:bg-zinc-900/95 border border-gray-200 dark:border-zinc-800 rounded-2xl p-6 sm:p-7 shadow-2xl flex flex-col items-center text-center gap-4"
+          >
+            <h2 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white">
+              Acceso Administrador
+            </h2>
+
+            <input
+              type="password"
+              value={deletePassword}
+              onChange={(e) => {
+                setDeletePassword(e.target.value)
+                if (deleteError) setDeleteError(null)
+              }}
+              disabled={isDeleting}
+              autoFocus
+              autoComplete="current-password"
+              placeholder="••••••••"
+              aria-label="Contraseña de administrador"
+              className="w-full h-11 px-4 text-center text-sm rounded-xl bg-gray-50 dark:bg-zinc-950 border border-gray-300 dark:border-zinc-700 text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition-all disabled:opacity-60"
+            />
+
+            {deleteError && (
+              <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                {deleteError}
+              </p>
+            )}
+          </form>
+        </div>
+      )}
 
     </div>
   )

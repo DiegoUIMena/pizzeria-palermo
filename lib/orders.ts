@@ -679,6 +679,11 @@ export const listenToRecentOrders = (
         }
       }
       // Para otros filtros específicos (Pendiente, En preparación, etc.)
+      else if (estadoFiltro === 'Pendiente') {
+        if (orderData.estado === 'Pendiente' || orderData.estado === 'Pago Pendiente') {
+          orders.push(orderData)
+        }
+      }
       else {
         if (orderData.estado === estadoFiltro) {
           orders.push(orderData)
