@@ -427,7 +427,7 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
                 <p className="text-sm text-gray-600">Cargando variedades...</p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[340px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {variedadesDisponibles.map((variety) => (
                   <PizzaVarietyCard
                     key={variety.id}
@@ -509,14 +509,16 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
                     <>
                       {/* Simples */}
                       {ingredientesSimples.length > 0 && (
-                        <div className="mb-5">
-                          <div className="flex items-center justify-between mb-3">
-                            <p className="text-sm font-semibold text-gray-700">🥬 Simples</p>
-                            <span className="text-xs font-semibold text-green-600 bg-green-50 px-2.5 py-1 rounded-full">
+                        <div className="mb-7">
+                          <div className="flex items-center justify-between border-b border-gray-200 pb-2.5 mb-4">
+                            <h4 className="text-lg sm:text-xl font-extrabold text-gray-900">
+                              🥬 Ingredientes Simples
+                            </h4>
+                            <span className="text-xs sm:text-sm font-bold text-green-700 bg-green-50 border border-green-200 px-3 py-1 rounded-full">
                               ${simplePrice.toLocaleString('es-CL')} c/u
                             </span>
                           </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[280px] overflow-y-auto pr-1">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                             {ingredientesSimples.map((ing) => {
                               const qty = getIngredientCount(currentHalf?.simpleIngredients, ing.nombre);
                               return (
@@ -540,14 +542,16 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
 
                       {/* Premium */}
                       {ingredientesPremium.length > 0 && (
-                        <div>
-                          <div className="flex items-center justify-between mb-3">
-                            <p className="text-sm font-semibold text-gray-700">✨ Premium</p>
-                            <span className="text-xs font-semibold text-purple-600 bg-purple-50 px-2.5 py-1 rounded-full">
+                        <div className="pt-2">
+                          <div className="flex items-center justify-between border-b border-gray-200 pb-2.5 mb-4">
+                            <h4 className="text-lg sm:text-xl font-extrabold text-gray-900">
+                              ✨ Ingredientes Premium
+                            </h4>
+                            <span className="text-xs sm:text-sm font-bold text-purple-700 bg-purple-50 border border-purple-200 px-3 py-1 rounded-full">
                               ${premiumPrice.toLocaleString('es-CL')} c/u
                             </span>
                           </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[280px] overflow-y-auto pr-1">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                             {ingredientesPremium.map((ing) => {
                               const qty = getIngredientCount(currentHalf?.premiumIngredients, ing.nombre);
                               return (

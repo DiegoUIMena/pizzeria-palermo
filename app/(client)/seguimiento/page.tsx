@@ -45,11 +45,11 @@ function getTrackingSteps(order: FormattedOrder) {
     : baseSteps
 
   const reached = {
-    received: ["pago pendiente", "pendiente", "en preparacion", "pedido listo", "en camino"].includes(status),
-    confirmed: ["en preparacion", "pedido listo", "en camino"].includes(status),
-    preparing: ["en preparacion", "pedido listo", "en camino"].includes(status),
-    ready: ["pedido listo", "en camino"].includes(status),
-    onTheWay: status === "en camino",
+    received: ["pago pendiente", "pendiente", "en preparacion", "pedido listo", "en camino", "entregado"].includes(status),
+    confirmed: ["en preparacion", "pedido listo", "en camino", "entregado"].includes(status),
+    preparing: ["en preparacion", "pedido listo", "en camino", "entregado"].includes(status),
+    ready: ["pedido listo", "en camino", "entregado"].includes(status),
+    onTheWay: ["en camino", "entregado"].includes(status),
   }
 
   const reachedCount = steps.filter((step) => reached[step.key as keyof typeof reached]).length
@@ -78,6 +78,8 @@ function getStatusColor(status: FormattedOrder["status"]) {
       return "bg-blue-600"
     case "Pedido Listo":
       return "bg-green-600"
+    case "Entregado":
+      return "bg-green-600"
     default:
       return "bg-gray-500"
   }
@@ -89,13 +91,35 @@ function SeguimientoContent() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth()
   const { orders, isLoading, error } = useFormattedOrders(user?.id)
 
+  const [trackedOrderId, setTrackedOrderId] = useState<string | null>(requestedOrderId)
+
   const activeOrder = useMemo(() => {
     const activeOrders = orders.filter((order) => ACTIVE_ORDER_STATUSES.has(order.status))
     if (requestedOrderId) {
-      return activeOrders.find((order) => order.documentId === requestedOrderId) || null
+      const activeMatch = activeOrders.find((order) => order.documentId === requestedOrderId)
+      if (activeMatch) return activeMatch
+      const deliveredMatch = orders.find(
+        (order) => order.documentId === requestedOrderId && normalizeStatus(order.status) === "entregado"
+      )
+      return deliveredMatch || null
     }
-    return activeOrders[0] || null
-  }, [orders, requestedOrderId])
+    if (activeOrders.length > 0) {
+      return activeOrders[0]
+    }
+    if (trackedOrderId) {
+      const recentlyDelivered = orders.find(
+        (order) => order.documentId === trackedOrderId && normalizeStatus(order.status) === "entregado"
+      )
+      if (recentlyDelivered) return recentlyDelivered
+    }
+    return null
+  }, [orders, requestedOrderId, trackedOrderId])
+
+  useEffect(() => {
+    if (activeOrder?.documentId && ACTIVE_ORDER_STATUSES.has(activeOrder.status)) {
+      setTrackedOrderId(activeOrder.documentId)
+    }
+  }, [activeOrder?.documentId, activeOrder?.status])
 
   const [playedSound, setPlayedSound] = useState<Set<string>>(new Set())
   const [needSoundFallback, setNeedSoundFallback] = useState(false)
@@ -257,7 +281,20 @@ function SeguimientoContent() {
                   currentStatusLabel={activeOrder.status}
                 />
 
-                {((activeOrder.deliveryType === 'Retiro' && activeOrder.status === 'Pedido Listo') || 
+                {normalizeStatus(activeOrder.status) === "entregado" ? (
+                  <div className='mt-8 p-6 bg-green-50 rounded-2xl border-2 border-green-300 text-center animate-in fade-in slide-in-from-bottom-4 duration-700'>
+                    <div className='text-5xl mb-3'>🎉</div>
+                    <h3 className='text-xl font-bold text-green-800 mb-2'>¡Pedido Entregado!</h3>
+                    <p className='text-base text-green-700 font-medium mb-4'>
+                      Gracias por tu compra en Pizzería Palermo. ¡Que lo disfrutes!
+                    </p>
+                    <Link href='/'>
+                      <Button className='bg-pink-600 hover:bg-pink-700 text-white'>
+                        Volver al inicio
+                      </Button>
+                    </Link>
+                  </div>
+                ) : ((activeOrder.deliveryType === 'Retiro' && activeOrder.status === 'Pedido Listo') || 
                   (activeOrder.deliveryType === 'Delivery' && activeOrder.status === 'En camino')) && (
                   <div className='mt-8 p-6 bg-green-50 rounded-2xl border-2 border-green-200 text-center animate-in fade-in slide-in-from-bottom-4 duration-700'>
                     <div className='text-6xl mb-4 animate-bounce'>👍🏻</div>

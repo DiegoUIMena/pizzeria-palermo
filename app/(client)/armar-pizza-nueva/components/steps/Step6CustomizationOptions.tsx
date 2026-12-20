@@ -367,7 +367,7 @@ export function Step6CustomizationOptions({
         >
           ← Volver
         </button>
-        <div className="w-full sm:w-auto flex items-center justify-center gap-3 px-5 py-3.5 rounded-xl bg-gradient-to-r from-pink-50 to-fuchsia-50 border-2 border-pink-400 shadow-sm">
+        <div className="w-full sm:w-auto flex items-center justify-center gap-2.5 py-2">
           <span className="text-2xl animate-bounce inline-block" aria-hidden="true">
             👍
           </span>

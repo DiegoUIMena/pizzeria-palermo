@@ -413,6 +413,25 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                       ))}
                     </div>
                   )}
+                  {(config.half1.sinOregano || config.half1.sinQueso || config.half1.sinSalsaTomate) && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {config.half1.sinOregano && (
+                        <span className="text-xs bg-pink-100 text-pink-700 font-medium px-2 py-0.5 rounded-full">
+                          Sin orégano
+                        </span>
+                      )}
+                      {config.half1.sinQueso && (
+                        <span className="text-xs bg-pink-100 text-pink-700 font-medium px-2 py-0.5 rounded-full">
+                          Sin queso
+                        </span>
+                      )}
+                      {config.half1.sinSalsaTomate && (
+                        <span className="text-xs bg-pink-100 text-pink-700 font-medium px-2 py-0.5 rounded-full">
+                          Sin salsa de tomate
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -442,6 +461,25 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
                           {formatIngredientWithCount(name, count)}
                         </span>
                       ))}
+                    </div>
+                  )}
+                  {(config.half2.sinOregano || config.half2.sinQueso || config.half2.sinSalsaTomate) && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {config.half2.sinOregano && (
+                        <span className="text-xs bg-pink-100 text-pink-700 font-medium px-2 py-0.5 rounded-full">
+                          Sin orégano
+                        </span>
+                      )}
+                      {config.half2.sinQueso && (
+                        <span className="text-xs bg-pink-100 text-pink-700 font-medium px-2 py-0.5 rounded-full">
+                          Sin queso
+                        </span>
+                      )}
+                      {config.half2.sinSalsaTomate && (
+                        <span className="text-xs bg-pink-100 text-pink-700 font-medium px-2 py-0.5 rounded-full">
+                          Sin salsa de tomate
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

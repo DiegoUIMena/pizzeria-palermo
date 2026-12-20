@@ -112,11 +112,11 @@ export function Step5IngredientsSelector({
           {/* Ingredientes Simples */}
           {ingredientesSimples.length > 0 && (
             <div className="mt-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xl font-bold text-gray-800">
+              <div className="flex items-center justify-between border-b border-gray-200 pb-2.5 mb-4">
+                <h3 className="text-xl sm:text-2xl font-extrabold text-gray-900">
                   🥬 Ingredientes Simples
                 </h3>
-                <span className="text-sm font-semibold text-green-600 bg-green-50 px-3 py-1 rounded-full">
+                <span className="text-sm font-bold text-green-700 bg-green-50 border border-green-200 px-3 py-1 rounded-full">
                   ${simplePrice.toLocaleString('es-CL')} c/u
                 </span>
               </div>
@@ -145,11 +145,11 @@ export function Step5IngredientsSelector({
           {/* Ingredientes Premium */}
           {ingredientesPremium.length > 0 && (
             <div className="mt-8">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xl font-bold text-gray-800">
+              <div className="flex items-center justify-between border-b border-gray-200 pb-2.5 mb-4">
+                <h3 className="text-xl sm:text-2xl font-extrabold text-gray-900">
                   ✨ Ingredientes Premium
                 </h3>
-                <span className="text-sm font-semibold text-purple-600 bg-purple-50 px-3 py-1 rounded-full">
+                <span className="text-sm font-bold text-purple-700 bg-purple-50 border border-purple-200 px-3 py-1 rounded-full">
                   ${premiumPrice.toLocaleString('es-CL')} c/u
                 </span>
               </div>
