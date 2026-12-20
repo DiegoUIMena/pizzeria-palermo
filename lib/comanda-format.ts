@@ -37,3 +37,20 @@ export function formatComandaHalfLabel(halfIndex: 1 | 2, rawVariety?: string | n
   }
   return `Mitad ${halfIndex}: ${cleaned}`
 }
+
+/**
+ * Devuelve los ajustes especiales seleccionados para una mitad individual de Pizza DUO
+ * claramente discriminados para evitar errores en cocina.
+ */
+export function formatComandaHalfAdjustments(half?: {
+  sinOregano?: boolean
+  sinQueso?: boolean
+  sinSalsaTomate?: boolean
+} | null): string[] {
+  if (!half) return []
+  const notes: string[] = []
+  if (half.sinOregano) notes.push('*** SIN ORÉGANO ***')
+  if (half.sinQueso) notes.push('*** SIN QUESO ***')
+  if (half.sinSalsaTomate) notes.push('*** SIN SALSA DE TOMATE ***')
+  return notes
+}

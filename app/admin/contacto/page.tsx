@@ -1,9 +1,10 @@
 "use client"
 
 import React, { useState, useEffect, useCallback } from "react"
+import { createPortal } from "react-dom"
 import { httpsCallable } from "firebase/functions"
 import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth"
-import { functions, auth } from "@/lib/firebase"
+import { adminFunctions as functions, adminAuth as auth } from "@/lib/firebase-admin-client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -78,6 +79,8 @@ const getTipoBadgeStyle = (tipo: string) => {
       return "text-blue-700 bg-blue-50 border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900"
     case "Solicitud":
       return "text-sky-700 bg-sky-50 border-sky-200 dark:bg-sky-950/20 dark:text-sky-400 dark:border-sky-900"
+    case "Presupuesto":
+      return "text-amber-700 bg-amber-50 border-amber-200 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900"
     case "Reclamo":
       return "text-red-700 bg-red-50 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900"
     case "Sugerencia":
@@ -450,7 +453,7 @@ export default function AdminContactoPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto p-4 text-gray-800 dark:text-gray-250">
+    <div className="space-y-6 py-2 text-gray-800 dark:text-gray-250">
       
       {/* Encabezado del Módulo */}
       <div className="flex justify-between items-center border-b border-gray-200 dark:border-gray-800 pb-4">
@@ -536,6 +539,7 @@ export default function AdminContactoPage() {
                     <SelectItem value="all">Todos</SelectItem>
                     <SelectItem value="Consulta">Consulta</SelectItem>
                     <SelectItem value="Solicitud">Solicitud</SelectItem>
+                    <SelectItem value="Presupuesto">Presupuesto</SelectItem>
                     <SelectItem value="Reclamo">Reclamo</SelectItem>
                     <SelectItem value="Sugerencia">Sugerencia</SelectItem>
                     <SelectItem value="Felicitaciones">Felicitaciones</SelectItem>
@@ -1108,56 +1112,69 @@ export default function AdminContactoPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal de Confirmación de Eliminación (mismo diseño minimalista de Acceso Administrador) */}
-      {Boolean(contactoToDelete) && (
-        <div
-          className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !isDeleting) {
-              setContactoToDelete(null)
-              setDeletePassword("")
-              setDeleteError(null)
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && !isDeleting) {
-              setContactoToDelete(null)
-              setDeletePassword("")
-              setDeleteError(null)
-            }
-          }}
-        >
-          <form
-            onSubmit={handleConfirmDelete}
-            className="w-full max-w-[340px] bg-white dark:bg-zinc-900/95 border border-gray-200 dark:border-zinc-800 rounded-2xl p-6 sm:p-7 shadow-2xl flex flex-col items-center text-center gap-4"
+      {/* Modal de Confirmación de Eliminación (renderizado vía Portal en document.body con fondo expandido para cubrir 100% incluso con zoom 80%) */}
+      {Boolean(contactoToDelete) &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 !m-0 z-[99999] flex items-center justify-center p-4"
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !isDeleting) {
+                setContactoToDelete(null)
+                setDeletePassword("")
+                setDeleteError(null)
+              }
+            }}
           >
-            <h2 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white">
-              Acceso Administrador
-            </h2>
-
-            <input
-              type="password"
-              value={deletePassword}
-              onChange={(e) => {
-                setDeletePassword(e.target.value)
-                if (deleteError) setDeleteError(null)
+            {/* Fondo difuminado sobredimensionado para cubrir toda la ventana incluso con zoom del 80% */}
+            <div
+              aria-hidden="true"
+              className="fixed bg-black/55 backdrop-blur-sm"
+              style={{
+                inset: "-50vh -50vw",
+                width: "200vw",
+                height: "200vh",
               }}
-              disabled={isDeleting}
-              autoFocus
-              autoComplete="current-password"
-              placeholder="••••••••"
-              aria-label="Contraseña de administrador"
-              className="w-full h-11 px-4 text-center text-sm rounded-xl bg-gray-50 dark:bg-zinc-950 border border-gray-300 dark:border-zinc-700 text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition-all disabled:opacity-60"
+              onMouseDown={() => {
+                if (!isDeleting) {
+                  setContactoToDelete(null)
+                  setDeletePassword("")
+                  setDeleteError(null)
+                }
+              }}
             />
+            <form
+              onSubmit={handleConfirmDelete}
+              className="relative z-10 w-full max-w-[340px] bg-white dark:bg-zinc-900/95 border border-gray-200 dark:border-zinc-800 rounded-2xl p-6 sm:p-7 shadow-2xl flex flex-col items-center text-center gap-4"
+            >
+              <h2 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white">
+                Acceso Administrador
+              </h2>
 
-            {deleteError && (
-              <p className="text-xs font-medium text-red-600 dark:text-red-400">
-                {deleteError}
-              </p>
-            )}
-          </form>
-        </div>
-      )}
+              <input
+                type="password"
+                value={deletePassword}
+                onChange={(e) => {
+                  setDeletePassword(e.target.value)
+                  if (deleteError) setDeleteError(null)
+                }}
+                disabled={isDeleting}
+                autoFocus
+                autoComplete="current-password"
+                placeholder="••••••••"
+                aria-label="Contraseña de administrador"
+                className="w-full h-11 px-4 text-center text-sm rounded-xl bg-gray-50 dark:bg-zinc-950 border border-gray-300 dark:border-zinc-700 text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition-all disabled:opacity-60"
+              />
+
+              {deleteError && (
+                <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                  {deleteError}
+                </p>
+              )}
+            </form>
+          </div>,
+          document.body
+        )}
 
     </div>
   )

@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Trash2, Upload, Loader2, Image as ImageIcon } from "lucide-react"
-import { db, storage } from "@/lib/firebase"
+import { adminDb as db, adminStorage as storage } from "@/lib/firebase-admin-client"
 import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp, query, orderBy } from "firebase/firestore"
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage"
+import { compressImageToWebP } from "@/lib/image-compression"
 import { toast } from "@/hooks/use-toast"
 import Image from "next/image"
 
@@ -66,9 +67,11 @@ export default function BannersManager() {
       const desktopRef = ref(storage, desktopPath)
       const mobileRef = ref(storage, mobilePath)
 
-      // Subir archivos a Storage
-      await uploadBytes(desktopRef, desktopFile)
-      await uploadBytes(mobileRef, mobileFile)
+      // Comprimir a WebP y subir archivos a Storage
+      const optimizedDesktop = await compressImageToWebP(desktopFile)
+      const optimizedMobile = await compressImageToWebP(mobileFile)
+      await uploadBytes(desktopRef, optimizedDesktop)
+      await uploadBytes(mobileRef, optimizedMobile)
 
       // Obtener URLs de descarga
       const desktopUrl = await getDownloadURL(desktopRef)

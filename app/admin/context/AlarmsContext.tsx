@@ -1,6 +1,12 @@
 'use client'
 
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import {
+  getAdminSoundConfig,
+  syncAdminSoundConfigWithAvailable,
+  ADMIN_SOUNDS_STORAGE_KEY,
+  ADMIN_SOUNDS_UPDATED_EVENT,
+} from '@/lib/admin-sounds-config';
 
 // Definir el tipo para el contexto
 interface AlarmsContextType {
@@ -192,18 +198,38 @@ export const AlarmsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     console.log(`🔇 [AlarmsContext] Todos los audios detenidos y silenciados globalmente desde pestaña [${tabIdRef.current}]`);
   }, [detenerAudiosLocales]);
 
-  // Pre-cargar los audios usando elementos HTML5 estándar
+  // Pre-cargar los audios usando elementos HTML5 estándar (respetando la selección en Configuración > Sonidos)
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      audioNuevoPedidoRef.current = new Audio('/sounds/nuevo_pedido.mp3');
+    const loadConfiguredSounds = () => {
+      if (typeof window === "undefined") return;
+      const soundCfg = getAdminSoundConfig();
+
+      audioNuevoPedidoRef.current = new Audio(soundCfg.nuevoPedido);
       audioNuevoPedidoRef.current.preload = 'auto';
       audioNuevoPedidoRef.current.load();
 
-      audioTiempoCriticoRef.current = new Audio('/sounds/tiempo_limite.mp3');
+      audioTiempoCriticoRef.current = new Audio(soundCfg.tiempoLimite);
       audioTiempoCriticoRef.current.preload = 'auto';
       audioTiempoCriticoRef.current.load();
+    };
 
+    if (typeof window !== "undefined") {
+      loadConfiguredSounds();
+      // Verificar en segundo plano que los archivos sigan existiendo; si alguno fue eliminado, asigna otro al azar
+      syncAdminSoundConfigWithAvailable().then(() => loadConfiguredSounds()).catch(() => {});
       console.log("✅ Audios HTML5 pre-cargados en memoria");
+    }
+
+    const handleSoundsUpdated = () => loadConfiguredSounds();
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === ADMIN_SOUNDS_STORAGE_KEY) {
+        loadConfiguredSounds();
+      }
+    };
+
+    if (typeof window !== "undefined") {
+      window.addEventListener(ADMIN_SOUNDS_UPDATED_EVENT, handleSoundsUpdated);
+      window.addEventListener('storage', handleStorageChange);
     }
 
     // Inicializar BroadcastChannel para sincronización entre pestañas

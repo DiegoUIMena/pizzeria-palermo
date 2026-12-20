@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { db, functions } from './firebase'
+import { adminDb, adminFunctions } from './firebase-admin-client'
 import { validateInventoryForOrder, consumeInventoryForOrder } from './inventory-service'
 import { revertInventoryConsumption } from './inventory-reversal'
 
@@ -38,12 +39,18 @@ export interface OrderItem {
     variety: string | null
     simpleIngredients: string[]
     premiumIngredients: string[]
+    sinOregano?: boolean
+    sinQueso?: boolean
+    sinSalsaTomate?: boolean
   }
   half2?: {
     baseType: 'menu' | 'custom'
     variety: string | null
     simpleIngredients: string[]
     premiumIngredients: string[]
+    sinOregano?: boolean
+    sinQueso?: boolean
+    sinSalsaTomate?: boolean
   }
   selectedMenuPizza?: string | null  // Pizza base seleccionada para Premium/Promo
   // Opciones de personalización
@@ -345,8 +352,9 @@ export const getUserOrders = async (userId: string): Promise<Order[]> => {
 export const getAllOrders = async (): Promise<Order[]> => {
   try {
     const q = query(
-      collection(db, 'orders'),
-      orderBy('timestamps.created', 'desc')
+      collection(adminDb, 'orders'),
+      orderBy('timestamps.created', 'desc'),
+      limit(200)
     )
     
     const querySnapshot = await getDocs(q)
@@ -392,7 +400,7 @@ export const getOrdersPaginated = async (options: GetOrdersOptions = {}): Promis
 
     // Construir query base
     let q = query(
-      collection(db, 'orders'),
+      collection(adminDb, 'orders'),
       orderBy('timestamps.created', 'desc')
     )
 
@@ -478,7 +486,7 @@ export const updateOrderStatus = async (
   // Esto garantiza persistencia inmediata, offline-first y elimina demoras o cancelaciones si se cierra la pestaña.
   if (newStatus === "Entregado") {
     try {
-      const orderRef = doc(db, 'orders', orderId)
+      const orderRef = doc(adminDb, 'orders', orderId)
       const updatePayload: Record<string, any> = {
         estado: "Entregado",
         "timestamps.delivered": nowIso
@@ -498,7 +506,7 @@ export const updateOrderStatus = async (
 
     // Como respaldo y sincronización con backend/logs, invocar Cloud Function en segundo plano sin que un error de red revierta la entrega
     try {
-      const updateOrderStatusFunction = httpsCallable(functions, 'updateOrderStatus')
+      const updateOrderStatusFunction = httpsCallable(adminFunctions, 'updateOrderStatus')
       await updateOrderStatusFunction({
         orderId,
         newStatus,
@@ -513,7 +521,7 @@ export const updateOrderStatus = async (
   // 2. Si es "Pedido Listo" o "En camino", asegurar persistencia directa en Firestore y enviar WhatsApp vía Cloud Function
   if (newStatus === "Pedido Listo" || newStatus === "En camino") {
     try {
-      const orderRef = doc(db, 'orders', orderId)
+      const orderRef = doc(adminDb, 'orders', orderId)
       const updatePayload: Record<string, any> = {
         estado: newStatus,
         "timestamps.ready": nowIso
@@ -531,7 +539,7 @@ export const updateOrderStatus = async (
 
     // Intentar llamar a Cloud Function para enviar notificaciones WhatsApp si corresponde
     try {
-      const updateOrderStatusFunction = httpsCallable(functions, 'updateOrderStatus')
+      const updateOrderStatusFunction = httpsCallable(adminFunctions, 'updateOrderStatus')
       await updateOrderStatusFunction({
         orderId,
         newStatus,
@@ -545,7 +553,7 @@ export const updateOrderStatus = async (
 
   // 3. Para "En preparación" y "Cancelado", es CRÍTICO ejecutar la Cloud Function porque maneja inventario y reembolsos
   try {
-    const updateOrderStatusFunction = httpsCallable(functions, 'updateOrderStatus')
+    const updateOrderStatusFunction = httpsCallable(adminFunctions, 'updateOrderStatus')
     const consumeInventory = newStatus === "En preparación"
     
     const result = await updateOrderStatusFunction({
@@ -613,7 +621,7 @@ export const listenToRecentOrders = (
   // Cargar últimos pedidos ordenados por fecha
   // Filtrado se hace en cliente para evitar error de índice compuesto
   const q = query(
-    collection(db, 'orders'),
+    collection(adminDb, 'orders'),
     orderBy('timestamps.created', 'desc'),
     limit(limitCount)
   )
@@ -742,7 +750,7 @@ function subscribeToSharedAllOrders(callback: (orders: Order[]) => void): () => 
 
   if (!sharedAllOrdersUnsubscribe) {
     const sharedQuery = query(
-      collection(db, 'orders'),
+      collection(adminDb, 'orders'),
       orderBy('timestamps.created', 'desc'),
       limit(200)
     )

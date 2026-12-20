@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { adminDb as db } from '@/lib/firebase-admin-client';
 
 export default function DiagnosticoPizzaDuo() {
   const [log, setLog] = useState<string[]>([]);

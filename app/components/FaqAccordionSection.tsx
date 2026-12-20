@@ -1,12 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { ChevronDown } from "lucide-react"
 
 export interface FaqItem {
   id: string
   question: string
-  answer: string
+  answer: ReactNode
 }
 
 export interface FaqCategory {
@@ -95,9 +95,9 @@ export default function FaqAccordionSection({ categories }: FaqAccordionSectionP
                   >
                     <div className="overflow-hidden">
                       <div className="px-5 sm:px-8 pb-7 pt-1 pr-10 sm:pr-16">
-                        <p className="text-base sm:text-lg md:text-xl font-light leading-relaxed text-gray-600 whitespace-pre-line">
+                        <div className="text-base sm:text-lg md:text-xl font-light leading-relaxed text-gray-600 whitespace-pre-line">
                           {item.answer}
-                        </p>
+                        </div>
                       </div>
                     </div>
                   </div>

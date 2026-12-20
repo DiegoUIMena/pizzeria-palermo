@@ -5,7 +5,7 @@ export default function FooterDivider() {
     <div
       className="w-full"
       style={{
-        backgroundImage: 'url(/banners/footer.jpg)',
+        backgroundImage: 'url(/banners/footer.webp)',
         backgroundRepeat: 'repeat-x',
         backgroundSize: 'auto 100%',
         backgroundPosition: 'center',
@@ -14,11 +14,11 @@ export default function FooterDivider() {
       }}
     >
       <Image
-        src="/banners/footer.jpg"
+        src="/banners/footer.webp"
         alt="Guarda Pizzería Palermo"
         width={1200}
         height={300}
-        className="invisible"
+        className="invisible w-auto h-auto"
         quality={90}
       />
     </div>

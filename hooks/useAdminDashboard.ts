@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore'
 import { listenIngredientes, type Ingrediente } from '@/lib/inventory'
 import { listenToAllOrders, type Order } from '../lib/orders'
-import { db } from '../lib/firebase'
+import { adminDb as db } from '../lib/firebase-admin-client'
 
 export interface DashboardStats {
   totalPedidos: number

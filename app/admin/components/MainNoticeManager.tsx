@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Megaphone, Save, Loader2, Eye } from "lucide-react"
 import { doc, onSnapshot, setDoc } from "firebase/firestore"
-import { db } from "@/lib/firebase"
+import { adminDb as db } from "@/lib/firebase-admin-client"
 import { toast } from "@/hooks/use-toast"
 
 export default function MainNoticeManager() {

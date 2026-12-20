@@ -11,9 +11,9 @@ import { Button } from "@/components/ui/button"
 import { getFunctions, httpsCallable } from "firebase/functions"
 import { doc, getDoc, setDoc, deleteDoc } from "firebase/firestore"
 import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth"
-import { db, auth } from "@/lib/firebase"
+import { adminDb as db, adminAuth as auth } from "@/lib/firebase-admin-client"
 import { toast } from "@/hooks/use-toast"
-import { useAuth } from "@/app/context/AuthContext"
+import { useAdminAuth } from "@/app/admin/context/AdminAuthContext"
 import ComandaModal from "@/app/admin/components/ComandaModal"
 
 interface PagosReportProps {
@@ -355,7 +355,7 @@ const getPeriodoLabel = (p: string, customDate?: string) => {
 export default function PagosReport({ orders }: PagosReportProps) {
   // Filtros: Por defecto día actual, fecha de hoy y todos los métodos
   const [periodoFilter, setPeriodoFilter] = useState<string>("dia")
-  const { user } = useAuth()
+  const { user } = useAdminAuth()
   const isAdmin = user?.role === "admin"
 
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateStr())

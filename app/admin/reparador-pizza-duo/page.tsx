@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { db } from '@/lib/firebase';
+import { adminDb as db } from '@/lib/firebase-admin-client';
 import { doc, getDoc, updateDoc, collection, query, where, getDocs, Timestamp, addDoc, orderBy, limit } from 'firebase/firestore';
 
 // Función simulada para consumir inventario, similar a la de inventory-service.ts

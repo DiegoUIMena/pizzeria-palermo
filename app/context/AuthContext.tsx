@@ -432,9 +432,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const tokenResult = await firebaseUser.getIdTokenResult();
           const roleFromClaim = tokenResult.claims.role as string || 'customer';
           
-          console.log('[AuthContext] Custom claims:', tokenResult.claims);
-          console.log('[AuthContext] Role from claim:', roleFromClaim);
-          
           // Obtener datos adicionales del usuario desde Firestore
           const userRef = doc(db, "users", firebaseUser.uid);
           const userDoc = await getDoc(userRef);

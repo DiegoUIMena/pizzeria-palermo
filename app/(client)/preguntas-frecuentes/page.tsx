@@ -112,6 +112,69 @@ const FAQ_CATEGORIES: FaqCategory[] = [
       },
     ],
   },
+  {
+    title: "Empresas y Presupuestos",
+    subtitle: "Pedidos corporativos, eventos, facturación y propuestas a medida",
+    items: [
+      {
+        id: "empresas-servicio",
+        question: "¿Palermo ofrece servicios de venta de pizzas a empresas?",
+        answer:
+          "¡Sí! En Pizzería Palermo también ofrecemos servicios de venta de pizzas para empresas, instituciones y organizaciones. Contamos con alternativas para pedidos corporativos, reuniones, eventos y otras actividades empresariales. Si necesitas una solución gastronómica para tu empresa, podemos preparar una propuesta adaptada a tus requerimientos.",
+      },
+      {
+        id: "empresas-facturas",
+        question: "¿Palermo emite facturas por los pedidos de empresas?",
+        answer:
+          "¡Sí! Emitimos factura para los servicios y pedidos empresariales que lo requieran. Solo debes indicarnos esta necesidad al momento de solicitar tu presupuesto o coordinar tu pedido.",
+      },
+      {
+        id: "empresas-presupuesto",
+        question: "¿Cómo puedo solicitar un presupuesto para mi empresa?",
+        answer: (
+          <div className="space-y-3">
+            <p>Puedes solicitar un presupuesto a través de cualquiera de nuestros canales de contacto:</p>
+            <ul className="list-disc pl-6 space-y-1.5">
+              <li>
+                <Link
+                  href="/contacto"
+                  className="font-semibold text-pink-600 underline underline-offset-2 hover:text-pink-700 transition-colors"
+                >
+                  Página de contacto
+                </Link>
+                : desde nuestro sitio web, recuerda seleccionar en tipo de mensaje{" "}
+                <span className="font-medium text-gray-800">&quot;Presupuesto&quot;</span>.
+              </li>
+              <li>
+                Correo electrónico:{" "}
+                <a
+                  href="mailto:palermopizzas.cl@gmail.com"
+                  className="font-medium text-pink-600 hover:text-pink-700 underline underline-offset-2 transition-colors"
+                >
+                  palermopizzas.cl@gmail.com
+                </a>
+              </li>
+              <li>
+                WhatsApp:{" "}
+                <a
+                  href="https://wa.me/56971995481"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-pink-600 hover:text-pink-700 underline underline-offset-2 transition-colors"
+                >
+                  +56 9 7199 5481
+                </a>
+              </li>
+            </ul>
+            <p>
+              Cuéntanos qué necesitas, la cantidad de personas o pizzas, la fecha y cualquier requerimiento especial.
+              Nuestro equipo evaluará tu solicitud y te responderá con una propuesta.
+            </p>
+          </div>
+        ),
+      },
+    ],
+  },
 ]
 
 export default function PreguntasFrecuentesPage() {

@@ -1,13 +1,32 @@
+"use client"
+
 import Link from "next/link"
 import Image from "next/image"
+import { usePathname, useRouter } from "next/navigation"
 import { Instagram, Facebook } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { scrollToSection } from "@/lib/scroll-utils"
 
 interface FooterProps {
   showDivider?: boolean
 }
 
 export default function Footer({ showDivider = true }: FooterProps) {
+  const pathname = usePathname()
+  const router = useRouter()
+
+  const handleMenuCategoryClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    categorySlug: string
+  ) => {
+    if (pathname === "/") {
+      e.preventDefault()
+      router.replace(`/?category=${categorySlug}`, { scroll: false })
+      window.setTimeout(() => {
+        scrollToSection("category-products-start")
+      }, 60)
+    }
+  }
   return (
     <>
 
@@ -16,7 +35,7 @@ export default function Footer({ showDivider = true }: FooterProps) {
         <div
           className="w-full"
           style={{
-            backgroundImage: 'url(/banners/footer.jpg)',
+            backgroundImage: 'url(/banners/footer.webp)',
             backgroundRepeat: 'repeat-x',
             backgroundSize: 'auto 100%',
             backgroundPosition: 'center',
@@ -25,11 +44,11 @@ export default function Footer({ showDivider = true }: FooterProps) {
           }}
         >
           <Image
-            src="/banners/footer.jpg"
+            src="/banners/footer.webp"
             alt="Promoción Pizzería Palermo"
             width={1200}
             height={300}
-            className="invisible"
+            className="invisible w-auto h-auto"
             quality={90}
           />
         </div>
@@ -46,7 +65,7 @@ export default function Footer({ showDivider = true }: FooterProps) {
                 alt="Pizzería Palermo"
                 width={273}
                 height={273}
-                className="h-auto object-contain"
+                className="w-auto h-auto max-w-[273px] object-contain"
                 priority
               />
               <span className="text-gray-400 text-xs font-semibold -mt-4 uppercase tracking-wider">siguenos en:</span>
@@ -82,7 +101,7 @@ export default function Footer({ showDivider = true }: FooterProps) {
                   alt="PedidosYa"
                   width={140}
                   height={40}
-                  className="rounded-xl object-contain hover:scale-105 transition-transform duration-300 shadow-md"
+                  className="w-[140px] h-auto rounded-xl object-contain hover:scale-105 transition-transform duration-300 shadow-md"
                 />
               </Link>
             </div>
@@ -135,22 +154,52 @@ export default function Footer({ showDivider = true }: FooterProps) {
                   <Link href="/armar-pizza-nueva" className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200">
                     Arma tu pizza
                   </Link>
-                  <Link href="/?category=vegetarianas" className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200">
+                  <Link
+                    href="/?category=vegetarianas"
+                    scroll={false}
+                    onClick={(e) => handleMenuCategoryClick(e, "vegetarianas")}
+                    className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200"
+                  >
                     Pizzas Vegetarianas
                   </Link>
-                  <Link href="/?category=carne" className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200">
+                  <Link
+                    href="/?category=carne"
+                    scroll={false}
+                    onClick={(e) => handleMenuCategoryClick(e, "carne")}
+                    className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200"
+                  >
                     Pizzas Tradicionales
                   </Link>
-                  <Link href="/?category=delmar" className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200">
+                  <Link
+                    href="/?category=delmar"
+                    scroll={false}
+                    onClick={(e) => handleMenuCategoryClick(e, "delmar")}
+                    className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200"
+                  >
                     Pizzas del mar
                   </Link>
-                  <Link href="/?category=promos" className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200">
+                  <Link
+                    href="/?category=promos"
+                    scroll={false}
+                    onClick={(e) => handleMenuCategoryClick(e, "promos")}
+                    className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200"
+                  >
                     Promociones
                   </Link>
-                  <Link href="/?category=acompanamientos" className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200">
+                  <Link
+                    href="/?category=acompanamientos"
+                    scroll={false}
+                    onClick={(e) => handleMenuCategoryClick(e, "acompanamientos")}
+                    className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200"
+                  >
                     Agregados
                   </Link>
-                  <Link href="/?category=bebidas" className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200">
+                  <Link
+                    href="/?category=bebidas"
+                    scroll={false}
+                    onClick={(e) => handleMenuCategoryClick(e, "bebidas")}
+                    className="block text-gray-400 hover:text-pink-500 text-sm transition-colors duration-200"
+                  >
                     Bebidas
                   </Link>
                 </div>

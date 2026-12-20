@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useMemo, useEffect, useRef } from "react"
+import { createPortal } from "react-dom"
 import { useRouter } from "next/navigation"
 import { Search, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
@@ -18,62 +19,6 @@ interface SearchModalProps {
   isOpen: boolean
   onClose: () => void
 }
-
-/*
-// Promos y combos guardados como referencia hasta que se configuren en la BD
-// Productos estáticos (Promos y Combos)
-const staticProducts = [
-  {
-    id: 1,
-    name: "Promo Duo Especial",
-    category: "Promos",
-    price: 18990,
-    image: "/placeholder.svg?height=80&width=80",
-  },
-  {
-    id: 3,
-    name: "Mega Promo Especial",
-    category: "Promos",
-    price: 28990,
-    image: "/placeholder.svg?height=80&width=80",
-  },
-  {
-    id: 4,
-    name: "Promo Rollitos Especial",
-    category: "Promos",
-    price: 14990,
-    image: "/placeholder.svg?height=80&width=80",
-  },
-  {
-    id: 5,
-    name: "Promo Duo Clásico",
-    category: "Promos",
-    price: 15990,
-    image: "/placeholder.svg?height=80&width=80",
-  },
-  {
-    id: 6,
-    name: "Promo Trio Clásico",
-    category: "Promos",
-    price: 18490,
-    image: "/placeholder.svg?height=80&width=80",
-  },
-  {
-    id: 7,
-    name: "Super Combo Border Queso",
-    category: "Combos",
-    price: 15990,
-    image: "/placeholder.svg?height=80&width=80",
-  },
-  {
-    id: 8,
-    name: "Combo Border Queso",
-    category: "Combos",
-    price: 14490,
-    image: "/placeholder.svg?height=80&width=80",
-  },
-]
-*/
 
 export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
   const [searchTerm, setSearchTerm] = useState("")
@@ -331,19 +276,27 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
     return () => window.removeEventListener('keydown', handleEscape)
   }, [isOpen, onClose])
 
-  if (!shouldRender) return null
+  if (!shouldRender || typeof document === "undefined") return null
 
-  return (
+  return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
+      role="dialog"
+      aria-modal="true"
+      aria-label="Buscar productos"
+      className={`fixed inset-0 z-[9999] flex items-center justify-center p-4 ${
         isAnimatingIn ? "pointer-events-auto" : "pointer-events-none"
       }`}
     >
-      {/* Overlay con blur progresivo */}
+      {/* Overlay con blur progresivo sobredimensionado para cubrir 100% con cualquier zoom */}
       <div
-        className={`search-modal-backdrop fixed inset-0 bg-black/70 ${
+        className={`search-modal-backdrop fixed bg-black/70 ${
           isAnimatingIn ? "is-open" : "is-closed"
         }`}
+        style={{
+          inset: "-50vh -50vw",
+          width: "200vw",
+          height: "200vh",
+        }}
         onClick={onClose}
       />
       
@@ -486,6 +439,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                       transform 300ms cubic-bezier(0.4, 0, 0.2, 1) !important;
         }
       `}</style>
-    </div>
+    </div>,
+    document.body
   )
 }

@@ -194,6 +194,19 @@ export function ChatbotWidget() {
     localStorage.removeItem('chatbot_messages')
   }
 
+  // Bloquear scroll del fondo solo en móvil cuando el chat está abierto en pantalla completa
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const isMobile = window.innerWidth < 640
+    if (isOpen && isMobile) {
+      const prevOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+      return () => {
+        document.body.style.overflow = prevOverflow
+      }
+    }
+  }, [isOpen])
+
   return (
     <div className="fixed bottom-6 right-6 z-50">
       {/* Botón flotante con animación sutil y destacada */}
@@ -211,18 +224,18 @@ export function ChatbotWidget() {
           className="chatbot-fab-btn relative w-14 h-14 md:w-20 md:h-20 rounded-full bg-pink-500 text-white p-0 overflow-hidden focus:outline-none"
         >
           <img
-            src="/iconos/chatbot_pink.svg"
+            src="/iconos/chatbot_pink.webp"
             alt="Chat"
             className="w-full h-full object-cover select-none pointer-events-none"
           />
         </button>
       </div>
 
-      {/* Ventana del chat con despliegue orgánico desde el ícono */}
+      {/* Ventana del chat: pantalla completa en móvil, flotante en desktop */}
       {shouldRenderWindow && (
         <div
           aria-hidden={!isOpen}
-          className={`chatbot-window-panel fixed bottom-6 right-6 w-[calc(100vw-2rem)] sm:w-96 h-[500px] max-h-[calc(100vh-3rem)] bg-white rounded-2xl shadow-2xl flex flex-col border border-gray-200/90 overflow-hidden ${
+          className={`chatbot-window-panel fixed inset-0 z-[60] w-full h-[100dvh] rounded-none border-0 sm:inset-auto sm:bottom-6 sm:right-6 sm:w-96 sm:h-[500px] sm:max-h-[calc(100vh-3rem)] sm:rounded-2xl sm:border sm:border-gray-200/90 bg-white shadow-2xl flex flex-col overflow-hidden ${
             isAnimatingIn
               ? 'is-open pointer-events-auto'
               : 'is-closed pointer-events-none'
@@ -231,7 +244,7 @@ export function ChatbotWidget() {
           {/* Header */}
           <div className="bg-black text-white p-4 flex justify-between items-center">
             <div className="flex items-center space-x-2.5">
-              <img src="/iconos/chatbot_pink.svg" alt="Chat" className="w-11 h-11 rounded-full" />
+              <img src="/iconos/chatbot_pink.webp" alt="Chat" className="w-11 h-11 rounded-full" />
               <div>
                 <h3 className="font-semibold text-sm sm:text-base">Pizzería Palermo</h3>
                 <p className="text-xs text-pink-300 flex items-center gap-1.5">
@@ -310,7 +323,7 @@ export function ChatbotWidget() {
                 onChange={(e) => setInputMessage(e.target.value)}
                 onKeyPress={handleKeyPress}
                 placeholder="Escribe tu mensaje..."
-                className="flex-1 px-4 py-2 text-sm border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-pink-400 focus:border-transparent transition-all"
+                className="flex-1 px-4 py-2 text-base sm:text-sm border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-pink-400 focus:border-transparent transition-all"
                 disabled={isLoading}
               />
               <Button

@@ -9,9 +9,10 @@ import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Plus, Edit, Trash2, Loader2, Image as ImageIcon, Sparkles, Check, X, Upload } from "lucide-react"
-import { db, storage } from "@/lib/firebase"
+import { adminDb as db, adminStorage as storage } from "@/lib/firebase-admin-client"
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, getDoc, setDoc } from "firebase/firestore"
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage"
+import { compressImageToWebP } from "@/lib/image-compression"
 import { toast } from "@/hooks/use-toast"
 import {
   getPizzaFamiliarPrice,
@@ -401,9 +402,10 @@ export default function PromotionsManager() {
       // 1. Subir imagen si se seleccionó un nuevo archivo
       if (selectedImage) {
         setUploading(true)
-        const imagePath = `Promociones/promo_${Date.now()}_${selectedImage.name}`
+        const optimizedImage = await compressImageToWebP(selectedImage)
+        const imagePath = `Promociones/promo_${Date.now()}_${optimizedImage.name}`
         const storageRef = ref(storage, imagePath)
-        await uploadBytes(storageRef, selectedImage)
+        await uploadBytes(storageRef, optimizedImage)
         imageUrl = await getDownloadURL(storageRef)
         setUploading(false)
       }

@@ -306,9 +306,9 @@ export default function PromoSection() {
 
   // Categories = key (internal) and label (display)
   const categories = [
-    { key: "Todas las Pizzas", label: "Todas las Pizzas", icon: "/iconos/de_palermo.svg", iconLabel: "PALERMO" },
+    { key: "Todas las Pizzas", label: "Todas las Pizzas", icon: "/iconos/de_palermo.svg", iconLabel: "TODAS" },
     { key: "Pizzas Vegetarianas", label: "🥬 Pizzas Vegetarianas", icon: "/iconos/vegetariana.svg", iconLabel: "VEGETARIANAS" },
-    { key: "Pizzas con Carne", label: "🥩 Pizzas con Carne", icon: "/iconos/tradicionales.svg", iconLabel: "TRADICIONALES" },
+    { key: "Pizzas con Carne", label: "🥩 Pizzas con Carne", icon: "/iconos/tradicionales.svg", iconLabel: "CON CARNE" },
     { key: "Pizzas del Mar", label: "🐟 Pizzas del Mar", icon: "/iconos/mar.svg", iconLabel: "DEL MAR" },
     { key: "Quiero armar mi pizza", label: "🍕 Armar tu Pizza", href: "/armar-pizza-nueva", icon: "/iconos/armar.svg", iconLabel: "ARMAR PIZZA" },
     ...(promosEnabled ? [{ key: "Promos", label: "🎁 Promos", icon: "/iconos/combos.svg", iconLabel: "PROMOS" }] : []),
@@ -337,6 +337,10 @@ export default function PromoSection() {
     const mapped = map[q.toLowerCase()]
     if (mapped) {
       setActiveCategory(mapped)
+      const timer = window.setTimeout(() => {
+        scrollToSection("category-products-start")
+      }, 120)
+      return () => window.clearTimeout(timer)
     }
   }, [searchParams])
 
@@ -372,6 +376,8 @@ export default function PromoSection() {
       variants: itemVariants,
       category: it.categoria || it.category,
       clasificacion: it.clasificacion,
+      receta: it.receta,
+      recetaMediana: it.recetaMediana,
     }
   }
 
@@ -648,16 +654,71 @@ export default function PromoSection() {
     }
   }
 
-  const handleCenterCartClick = (item: any) => {
-    const qty = getQuantityForItem(item)
-    if (qty === 0) {
-      if (!(item.variants && !String(item.name || "").toLowerCase().includes("lipton"))) {
-        handleAddToCart(item)
-      }
-    }
+  const handleOpenCart = () => {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("openCart"))
     }
+  }
+
+  const renderCartControls = (item: any, finalDisabled: boolean, alignRight = false) => {
+    if (finalDisabled) {
+      return (
+        <div className={`text-sm text-gray-500 font-semibold ${alignRight ? "ml-auto" : ""}`}>
+          Sin stock
+        </div>
+      )
+    }
+
+    const quantity = getQuantityForItem(item)
+
+    if (quantity === 0) {
+      return (
+        <button
+          type="button"
+          onClick={() => handleAddToCart(item)}
+          className={`inline-flex items-center gap-2 bg-pink-600 hover:bg-pink-700 active:scale-95 text-white font-bold text-sm px-4 h-10 rounded-full shadow-md hover:shadow-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-400 focus-visible:ring-offset-1 cursor-pointer ${alignRight ? "ml-auto" : ""}`}
+          aria-label={`Agregar ${formatItemName(item.name)} al carrito`}
+        >
+          <ShoppingCart className="w-4 h-4" />
+          <span>Agregar</span>
+        </button>
+      )
+    }
+
+    return (
+      <div
+        className={`inline-flex items-center bg-pink-600 text-white rounded-full overflow-hidden shadow-md hover:shadow-lg transition-all h-10 p-1 gap-0.5 ${alignRight ? "ml-auto" : ""}`}
+      >
+        <button
+          type="button"
+          onClick={() => handleDecrementFromCart(item)}
+          className="w-8 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center hover:bg-pink-700 active:bg-pink-700 active:scale-90 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
+          title="Restar unidad"
+          aria-label="Restar unidad"
+        >
+          <Minus className="w-4 h-4 stroke-[2.5]" />
+        </button>
+        <button
+          type="button"
+          onClick={handleOpenCart}
+          className="px-2.5 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center gap-1.5 hover:bg-pink-700 active:bg-pink-700 active:scale-95 transition-all border-x border-pink-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
+          title="Ver carrito y continuar al pago"
+          aria-label={`Ver carrito (${quantity} en carrito)`}
+        >
+          <span className="font-bold text-sm">{quantity}</span>
+          <ShoppingCart className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => handleAddToCart(item)}
+          className="w-8 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center hover:bg-pink-700 active:bg-pink-700 active:scale-90 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
+          title="Sumar unidad"
+          aria-label="Sumar unidad"
+        >
+          <Plus className="w-4 h-4 stroke-[2.5]" />
+        </button>
+      </div>
+    )
   }
 
   const handleCategorySelect = (categoryKey: string) => {
@@ -672,14 +733,14 @@ export default function PromoSection() {
       <div className="container mx-auto px-4">
         {/* Category Tabs */}
         <div className="mb-8 px-4">
-          {/* Desktop - Botones en línea (todos en una sola línea) */}
-          <div className="hidden md:flex md:flex-nowrap gap-6 justify-center items-end py-8">
+          {/* Desktop - Botones en línea con ajuste responsive para evitar desbordamiento */}
+          <div className="hidden md:flex md:flex-wrap lg:flex-nowrap gap-4 lg:gap-5 xl:gap-6 justify-center items-end py-6">
             {categories.map((cat) => (
               cat.icon ? (
                 cat.href ? (
-                  <Link href={cat.href} key={cat.key}>
-                    <div className="category-btn-item flex flex-col items-center gap-2.5 cursor-pointer group" data-category={cat.key}>
-                      <div className={`category-btn-circle relative rounded-full aspect-square w-24 md:w-28 lg:w-36 xl:w-40 ${
+                  <Link href={cat.href} key={cat.key} className="focus:outline-none">
+                    <div className="category-btn-item flex flex-col items-center gap-2 cursor-pointer group" data-category={cat.key}>
+                      <div className={`category-btn-circle relative rounded-full aspect-square w-20 md:w-24 lg:w-28 xl:w-36 ${
                         activeCategory === cat.key 
                           ? "is-active" 
                           : "opacity-85"
@@ -694,7 +755,7 @@ export default function PromoSection() {
                           }`}
                         />
                       </div>
-                      <span className={`category-btn-label text-xl md:text-2xl lg:text-3xl font-bold barbershop-text whitespace-nowrap ${
+                      <span className={`category-btn-label text-lg lg:text-xl xl:text-2xl font-bold barbershop-text whitespace-nowrap ${
                         activeCategory === cat.key
                           ? "text-pink-600"
                           : "text-gray-600"
@@ -704,13 +765,15 @@ export default function PromoSection() {
                     </div>
                   </Link>
                 ) : (
-                  <div
+                  <button
+                    type="button"
                     key={cat.key}
                     data-category={cat.key}
                     onClick={() => handleCategorySelect(cat.key)}
-                    className="category-btn-item flex flex-col items-center gap-2.5 cursor-pointer group"
+                    aria-pressed={activeCategory === cat.key}
+                    className="category-btn-item flex flex-col items-center gap-2 cursor-pointer group bg-transparent border-0 p-1 focus:outline-none"
                   >
-                    <div className={`category-btn-circle relative rounded-full aspect-square w-24 md:w-28 lg:w-36 xl:w-40 ${
+                    <div className={`category-btn-circle relative rounded-full aspect-square w-20 md:w-24 lg:w-28 xl:w-36 ${
                       activeCategory === cat.key 
                         ? "is-active" 
                         : "opacity-85"
@@ -725,14 +788,14 @@ export default function PromoSection() {
                         }`}
                       />
                     </div>
-                    <span className={`category-btn-label text-xl md:text-2xl lg:text-3xl font-bold barbershop-text whitespace-nowrap ${
+                    <span className={`category-btn-label text-lg lg:text-xl xl:text-2xl font-bold barbershop-text whitespace-nowrap ${
                       activeCategory === cat.key
                         ? "text-pink-600"
                         : "text-gray-600"
                     }`}>
                       {cat.iconLabel}
                     </span>
-                  </div>
+                  </button>
                 )
               ) : cat.href ? (
                 <Link href={cat.href} key={cat.key}>
@@ -799,11 +862,13 @@ export default function PromoSection() {
                     </div>
                   </Link>
                 ) : (
-                  <div
+                  <button
+                    type="button"
                     key={cat.key}
                     data-category={cat.key}
                     onClick={() => handleCategorySelect(cat.key)}
-                    className="category-btn-item col-span-1 flex flex-col items-center gap-2 cursor-pointer group"
+                    aria-pressed={activeCategory === cat.key}
+                    className="category-btn-item col-span-1 flex flex-col items-center gap-2 cursor-pointer group bg-transparent border-0 p-1 focus:outline-none"
                   >
                     <div className={`category-btn-circle relative rounded-full aspect-square w-20 sm:w-24 ${
                       activeCategory === cat.key 
@@ -827,7 +892,7 @@ export default function PromoSection() {
                     }`}>
                       {cat.iconLabel}
                     </span>
-                  </div>
+                  </button>
                 )
               ) : cat.href ? (
                 <Link href={cat.href} key={cat.key} className="col-span-1">
@@ -863,18 +928,22 @@ export default function PromoSection() {
           </div>
         </div>
 
-        <h2
-          id="category-products-start"
-          className="text-3xl md:text-4xl font-bold text-gray-800 mb-12 text-center barbershop-text scroll-mt-24"
-        >
-          {activeCategory === "Pizzas con Carne" 
-            ? "Pizzas con Carne y derivados" 
-            : activeCategory === "Pizzas Vegetarianas"
-            ? "Pizzas Vegetarianas, No Veganas (contiene lacteos)"
-            : activeCategory === "Acompañamientos"
-            ? "Agregados"
-            : activeCategory}
-        </h2>
+        <div id="category-products-start" className="mb-10 text-center scroll-mt-24">
+          <h2 className="text-3xl md:text-4xl font-bold text-gray-800 barbershop-text">
+            {activeCategory === "Pizzas con Carne"
+              ? "Pizzas con Carne y derivados"
+              : activeCategory === "Pizzas Vegetarianas"
+              ? "Pizzas Vegetarianas"
+              : activeCategory === "Acompañamientos"
+              ? "Agregados"
+              : activeCategory}
+          </h2>
+          {activeCategory === "Pizzas Vegetarianas" && (
+            <p className="text-sm md:text-base text-gray-500 mt-1.5 font-medium">
+              No veganas (contienen lácteos)
+            </p>
+          )}
+        </div>
 
         {configLoading ? (
           <div className="flex justify-center items-center py-20">
@@ -885,18 +954,16 @@ export default function PromoSection() {
           </div>
         ) : currentItems.length === 0 ? (
           <div className="flex justify-center items-center py-20">
-            <p className="text-gray-600">No hay productos disponibles en esta categoria</p>
+            <p className="text-gray-600">No hay productos disponibles en esta categoría</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {currentItems.map((item) => {
-            // Determine availability if item has receta (from Firestore items may have receta field)
-            const recipe = (item.receta) ? item.receta : undefined
-            const avail = recipe ? isItemAvailable(recipe, ingredientsById, 1) : { available: true }
-            const disabled = !avail.available
+            {currentItems.map((item, idx) => {
+            // La disponibilidad de pizzas se controla mediante `activo` en itemsMenu;
+            // evitar falsos "Sin stock" por recetas con IDs o unidades desactualizadas en Firestore.
             const isItemGauchito = (item.name || '').toLowerCase().includes('gauchito')
             const isGauchitoDisabled = isItemGauchito && agregadosConfig && !agregadosConfig.gauchitosDisponible
-            const finalDisabled = disabled || isGauchitoDisabled
+            const finalDisabled = Boolean(isGauchitoDisabled)
 
             return (
             <Card 
@@ -913,7 +980,8 @@ export default function PromoSection() {
                       fill
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                       className="object-cover group-hover:scale-105 transition-transform duration-300"
-                      loading="eager"
+                      priority={idx < 3}
+                      loading={idx < 3 ? "eager" : "lazy"}
                       quality={75}
                       onError={(e: any) => {
                         if (!e.currentTarget.src.includes("placeholder.svg")) {
@@ -965,8 +1033,9 @@ export default function PromoSection() {
                         item.mediumPrice && (
                           <div className="flex space-x-2">
                             <button
+                              type="button"
                               onClick={() => handleSizeChange(item.id, "familiar")}
-                              className={`flex-1 px-3 py-2 text-xs rounded-lg font-medium transition-colors ${
+                              className={`flex-1 px-3 py-2.5 text-sm rounded-lg font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-400 ${
                               (selectedSizes[String(item.id)] || "familiar") === "familiar"
                                   ? "bg-pink-600 text-white shadow-md"
                                   : "bg-gray-200 text-gray-700 hover:bg-gray-300"
@@ -975,8 +1044,9 @@ export default function PromoSection() {
                               Familiar
                             </button>
                             <button
+                              type="button"
                               onClick={() => handleSizeChange(item.id, "mediana")}
-                              className={`flex-1 px-3 py-2 text-xs rounded-lg font-medium transition-colors ${
+                              className={`flex-1 px-3 py-2.5 text-sm rounded-lg font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-400 ${
                               selectedSizes[String(item.id)] === "mediana"
                                   ? "bg-pink-600 text-white shadow-md"
                                   : "bg-gray-200 text-gray-700 hover:bg-gray-300"
@@ -1059,7 +1129,7 @@ export default function PromoSection() {
                         </div>
                       )}
 
-                      {/* Precio y botón para otras categorías */}
+                      {/* Precio y botón de carrito */}
                       <div className="flex items-center justify-between">
                         {!pizzaCategoryKeys.includes(activeCategory || "") ? (
                           <>
@@ -1071,88 +1141,10 @@ export default function PromoSection() {
                                 </span>
                               )}
                             </div>
-                            {finalDisabled ? (
-                              <div className="text-sm text-gray-500 font-semibold">No disponible</div>
-                            ) : (
-                              <div className="inline-flex items-center bg-pink-600 text-white rounded-full overflow-hidden shadow-md hover:shadow-lg transition-all h-10 p-1 gap-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddToCart(item)}
-                                  className="w-8 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center hover:bg-pink-700 active:bg-pink-700 active:scale-90 transition-all focus:outline-none"
-                                  title="Sumar unidad"
-                                  aria-label="Sumar unidad"
-                                >
-                                  <Plus className="w-4 h-4 stroke-[2.5]" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCenterCartClick(item)}
-                                  className="px-2.5 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center gap-1.5 hover:bg-pink-700 active:bg-pink-700 active:scale-95 transition-all border-x border-pink-500/60 focus:outline-none"
-                                  title="Ver carrito y continuar al pago"
-                                  aria-label="Ver carrito y continuar al pago"
-                                >
-                                  {(() => {
-                                    const quantity = getQuantityForItem(item)
-                                    return quantity > 0 ? (
-                                      <span className="font-bold text-sm">{quantity}</span>
-                                    ) : null
-                                  })()}
-                                  <ShoppingCart className="w-5 h-5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDecrementFromCart(item)}
-                                  disabled={getQuantityForItem(item) === 0}
-                                  className="w-8 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center hover:bg-pink-700 active:bg-pink-700 active:scale-90 transition-all disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100 focus:outline-none"
-                                  title="Restar unidad"
-                                  aria-label="Restar unidad"
-                                >
-                                  <Minus className="w-4 h-4 stroke-[2.5]" />
-                                </button>
-                              </div>
-                            )}
+                            {renderCartControls(item, finalDisabled, false)}
                           </>
                         ) : (
-                          finalDisabled ? (
-                            <div className="text-sm text-gray-500 font-semibold ml-auto">No disponible</div>
-                          ) : (
-                            <div className="inline-flex items-center bg-pink-600 text-white rounded-full overflow-hidden shadow-md hover:shadow-lg transition-all ml-auto h-10 p-1 gap-0.5">
-                              <button
-                                type="button"
-                                onClick={() => handleAddToCart(item)}
-                                className="w-8 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center hover:bg-pink-700 active:bg-pink-700 active:scale-90 transition-all focus:outline-none"
-                                title="Sumar unidad"
-                                aria-label="Sumar unidad"
-                              >
-                                <Plus className="w-4 h-4 stroke-[2.5]" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleCenterCartClick(item)}
-                                className="px-2.5 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center gap-1.5 hover:bg-pink-700 active:bg-pink-700 active:scale-95 transition-all border-x border-pink-500/60 focus:outline-none"
-                                title="Ver carrito y continuar al pago"
-                                aria-label="Ver carrito y continuar al pago"
-                              >
-                                {(() => {
-                                  const quantity = getQuantityForItem(item)
-                                  return quantity > 0 ? (
-                                    <span className="font-bold text-sm">{quantity}</span>
-                                  ) : null
-                                })()}
-                                <ShoppingCart className="w-5 h-5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDecrementFromCart(item)}
-                                disabled={getQuantityForItem(item) === 0}
-                                className="w-8 h-8 !min-w-0 !min-h-0 rounded-full flex items-center justify-center hover:bg-pink-700 active:bg-pink-700 active:scale-90 transition-all disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100 focus:outline-none"
-                                title="Restar unidad"
-                                aria-label="Restar unidad"
-                              >
-                                <Minus className="w-4 h-4 stroke-[2.5]" />
-                              </button>
-                            </div>
-                          )
+                          renderCartControls(item, finalDisabled, true)
                         )}
                       </div>
                     </div>

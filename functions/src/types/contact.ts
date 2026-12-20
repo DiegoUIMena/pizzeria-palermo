@@ -1,6 +1,7 @@
 export type TipoMensajeContacto =
   | "Consulta"
   | "Solicitud"
+  | "Presupuesto"
   | "Reclamo"
   | "Sugerencia"
   | "Felicitaciones"

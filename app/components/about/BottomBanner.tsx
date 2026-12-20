@@ -9,9 +9,9 @@ export default function BottomBanner() {
     <section className="relative w-full overflow-hidden bg-black">
       {/* Banner de Fondo Responsive con Alto Fluido Proporcional */}
       <picture className="w-full h-auto block pointer-events-none">
-        <source srcSet="/conocenos/final_desktop.jpg" media="(min-width: 768px)" />
+        <source srcSet="/conocenos/final_desktop.webp" media="(min-width: 768px)" />
         <img
-          src="/conocenos/final_movil.jpg"
+          src="/conocenos/final_movil.webp"
           alt="Gracias por ser parte de esta historia - Acerca de Nosotros"
           className="w-full h-auto block"
         />

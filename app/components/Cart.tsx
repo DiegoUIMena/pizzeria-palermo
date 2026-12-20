@@ -13,6 +13,10 @@ import { Minus, Plus } from "lucide-react"
 import { Truck, Store, MapPin, CheckCircle, ArrowLeft, CreditCard, Banknote, ArrowRightCircle, Tag, Sparkles, Search, LocateFixed } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { CheckoutStepBar } from "./CheckoutStepBar"
+import { CartConfirmationView } from "./cart/CartConfirmationView"
+import { CartEmptyView } from "./cart/CartEmptyView"
+import { CartMercadoPagoView } from "./cart/CartMercadoPagoView"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { useAuth } from "../context/AuthContext"
 import LocationPicker from "./LocationPicker"
@@ -92,7 +96,7 @@ const Cart = ({ onClose }: CartProps) => {
   const [isProcessing, setIsProcessing] = useState(false)
   const [isRedirectingToPayment, setIsRedirectingToPayment] = useState(false)
   const [redirectingProvider, setRedirectingProvider] = useState<'khipu' | null>(null)
-  const [orderNumber, setOrderNumber] = useState(Math.floor(Math.random() * 100000))
+  const [orderNumber, setOrderNumber] = useState<string | number>(Math.floor(Math.random() * 100000))
   const [confirmedTotal, setConfirmedTotal] = useState(0)
   const [guestTrackingUrl, setGuestTrackingUrl] = useState("")
   const [serverCalculation, setServerCalculation] = useState<{ subtotal: number; deliveryFee: number; total: number } | null>(null)
@@ -1724,61 +1728,22 @@ const Cart = ({ onClose }: CartProps) => {
   // Vista de confirmación tiene prioridad sobre otras vistas
   if (currentView === "confirmation") {
     return (
-      <div className="flex-1 w-full h-full min-h-0 flex flex-col bg-white overflow-y-auto">
-        <div className="flex-1 p-6 flex flex-col items-center justify-center text-center">
-          {/* Icono de confirmación estático */}
-          <div className="flex justify-center mb-6">
-            <div className="bg-green-100 p-6 rounded-full shadow-lg">
-              <CheckCircle className="h-20 w-20 text-green-600" strokeWidth={1.5} />
-            </div>
-          </div>
-
-          <h2 className="text-2xl font-bold text-green-600 mb-6">¡Pedido Confirmado!</h2>
-
-          {/* Número de pedido destacado (consistente con Admin e Historial) */}
-          <div className="bg-pink-50 py-6 px-8 rounded-lg border-2 border-pink-300 shadow-md w-full max-w-xs">
-            <h3 className="text-sm uppercase tracking-wider font-medium text-gray-600 mb-3">Número de Pedido</h3>
-            <div className="text-5xl font-extrabold text-pink-600">{orderNumber}</div>
-          </div>
-        </div>
-      </div>
+      <CartConfirmationView
+        orderNumber={orderNumber}
+        isAuthenticated={isAuthenticated}
+        guestTrackingUrl={guestTrackingUrl}
+        onClose={onClose}
+        onResetAndClose={() => {
+          setCurrentView("cart")
+          onClose?.()
+        }}
+      />
     )
   }
 
   // Si no estamos en la vista de confirmación y el carrito está vacío
   if (items.length === 0 && currentView !== "mercadopago") {
-    return (
-      <div className="flex-1 w-full h-full min-h-0 flex flex-col bg-white">
-        <div className="p-4 border-b border-gray-200 bg-gray-50 flex items-center justify-between flex-shrink-0">
-          <h2 className="text-xl font-bold text-gray-800">Tu Carrito</h2>
-        </div>
-        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4">
-          <div className="w-20 h-20 bg-pink-50 rounded-full flex items-center justify-center shadow-inner">
-            <Image
-              src="/iconos/header/carro.svg"
-              alt="Carrito vacío"
-              width={46}
-              height={46}
-              className="opacity-40"
-            />
-          </div>
-          <div>
-            <p className="text-lg font-bold text-gray-800">Tu carrito está vacío</p>
-            <p className="text-sm text-gray-500 mt-1 max-w-xs">
-              Agrega tus pizzas y acompañamientos favoritos para comenzar tu pedido.
-            </p>
-          </div>
-          {onClose && (
-            <Button
-              onClick={onClose}
-              className="bg-pink-600 hover:bg-pink-700 text-white font-bold px-6 py-2 rounded-lg shadow-md transition-all active:scale-95"
-            >
-              Ver Menú
-            </Button>
-          )}
-        </div>
-      </div>
-    )
+    return <CartEmptyView onClose={onClose} />
   }
 
   const handleAcceptLastAddress = async () => {
@@ -1875,7 +1840,7 @@ const Cart = ({ onClose }: CartProps) => {
 
         <div className="p-4 border-b border-gray-200 bg-gray-50 flex-shrink-0">
           <div className="flex items-center">
-            <Button variant="ghost" size="icon" onClick={goBack} className="mr-2 hover:bg-gray-200">
+            <Button variant="ghost" size="icon" onClick={goBack} aria-label="Volver al carrito" className="mr-2 hover:bg-gray-200">
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <div className="flex items-center">
@@ -1884,6 +1849,7 @@ const Cart = ({ onClose }: CartProps) => {
             </div>
           </div>
         </div>
+        <CheckoutStepBar currentStep={2} />
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {/* 1. Buscador / Input principal de dirección */}
@@ -2283,44 +2249,18 @@ const Cart = ({ onClose }: CartProps) => {
     }
 
     return (
-      <div className="flex-1 w-full h-full min-h-0 flex flex-col bg-white relative">
-        <div className="p-4 border-b border-gray-200 bg-gray-50 flex-shrink-0">
-          <div className="flex items-center">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => {
-                setMpPaymentError(null)
-                setCurrentView("payment")
-              }}
-              className="mr-2 hover:bg-gray-200"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-            <div>
-              <h2 className="text-lg font-bold text-gray-800">Pago con Tarjeta</h2>
-              <p className="text-xs text-gray-500">Pedido {mpPendingOrder.orderNumber}</p>
-            </div>
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          <div className="bg-gray-50 p-3.5 rounded-lg border border-gray-200 flex justify-between items-center">
-            <span className="text-sm font-medium text-gray-700">Total a pagar:</span>
-            <span className="text-lg font-extrabold text-pink-600">
-              ${mpPendingOrder.amount.toLocaleString("es-CL")}
-            </span>
-          </div>
-
-          <MercadoPagoBrick
-            amount={mpPendingOrder.amount}
-            payerEmail={payerEmail}
-            orderNumber={mpPendingOrder.orderNumber}
-            preferenceId={mpPendingOrder.preferenceId}
-            onSubmitPayment={handleMercadoPagoBrickSubmit}
-            errorMessage={mpPaymentError}
-          />
-        </div>
-      </div>
+      <CartMercadoPagoView
+        orderNumber={mpPendingOrder.orderNumber}
+        amount={mpPendingOrder.amount}
+        payerEmail={payerEmail}
+        preferenceId={mpPendingOrder.preferenceId}
+        errorMessage={mpPaymentError}
+        onBack={() => {
+          setMpPaymentError(null)
+          setCurrentView("payment")
+        }}
+        onSubmitPayment={handleMercadoPagoBrickSubmit}
+      />
     )
   }
 
@@ -2380,12 +2320,13 @@ const Cart = ({ onClose }: CartProps) => {
 
         <div className="p-4 border-b border-gray-200 bg-gray-50 flex-shrink-0">
           <div className="flex items-center">
-            <Button variant="ghost" size="icon" onClick={goBack} className="mr-2 hover:bg-gray-200">
+            <Button variant="ghost" size="icon" onClick={goBack} aria-label="Volver al paso anterior" className="mr-2 hover:bg-gray-200">
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <h2 className="text-xl font-bold text-gray-800">Método de Pago</h2>
           </div>
         </div>
+        <CheckoutStepBar currentStep={3} />
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4">
             {/* Resumen del pedido */}
@@ -2791,6 +2732,7 @@ const Cart = ({ onClose }: CartProps) => {
         <div className="p-4 border-b border-gray-200 bg-gray-50 flex-shrink-0">
           <h2 className="text-xl font-bold text-gray-800">Tu Carrito ({items.length})</h2>
         </div>
+        <CheckoutStepBar currentStep={1} />
 
         {/* Mensaje de error de inventario */}
         {showInventoryError && inventoryErrorDetails && inventoryErrorDetails.length > 0 && (
@@ -2970,7 +2912,7 @@ const Cart = ({ onClose }: CartProps) => {
                             <span>{cleanDisplayName}</span>
                             {displayItem.isCanje && (
                               <img
-                                src="/iconos/puntos.png"
+                                src="/iconos/puntos.webp"
                                 alt="Puntos Palermo"
                                 className="w-7 h-7 sm:w-9 sm:h-9 object-contain flex-shrink-0"
                                 title="Canje por Puntos Palermo"

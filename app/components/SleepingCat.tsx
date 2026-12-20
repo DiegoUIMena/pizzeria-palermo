@@ -102,7 +102,7 @@ export default function SleepingCat() {
       {/* Gatita durmiendo con animación de respiración */}
       <div className="cat-breathing relative z-10 pointer-events-none">
         <Image
-          src="/iconos/gatita.svg"
+          src="/iconos/gatita.webp"
           alt="Gatita durmiendo - Local cerrado"
           width={128}
           height={128}

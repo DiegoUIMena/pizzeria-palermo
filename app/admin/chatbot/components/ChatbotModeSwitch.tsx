@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore"
-import { db } from "@/lib/firebase"
+import { adminDb as db } from "@/lib/firebase-admin-client"
 import { Switch } from "@/components/ui/switch"
 import { Sparkles, Wrench, Loader2 } from "lucide-react"
 

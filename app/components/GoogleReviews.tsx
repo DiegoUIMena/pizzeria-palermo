@@ -406,7 +406,7 @@ export default function GoogleReviews() {
       {/* Gata de Palermo con gorra y collar - Asoma en la esquina inferior derecha (Hijo directo de section para tocar la guarda de abajo) */}
       <div className="absolute right-0 md:right-4 lg:right-[2%] xl:right-[6%] bottom-0 w-28 md:w-36 lg:w-48 xl:w-56 -translate-x-[20%] md:translate-x-0 lg:translate-x-4 translate-y-1 lg:translate-y-2 pointer-events-none select-none z-10 overflow-visible">
         <Image 
-          src="/banners/gata_google.gif"
+          src="/banners/gata_google.webp"
           alt="Gata Palermo"
           width={160}
           height={160}

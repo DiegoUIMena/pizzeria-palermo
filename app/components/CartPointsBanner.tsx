@@ -51,7 +51,7 @@ export function CartPointsBanner({
       className={`flex items-center gap-2.5 sm:gap-3 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border shadow-xs transition-all ${containerClasses}`}
     >
       <img
-        src="/iconos/puntos.png"
+        src="/iconos/puntos.webp"
         alt="Puntos Palermo"
         className="w-8 h-8 sm:w-9 sm:h-9 object-contain flex-shrink-0 drop-shadow-xs"
       />

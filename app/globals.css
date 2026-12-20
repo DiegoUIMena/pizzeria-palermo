@@ -1320,4 +1320,95 @@ textarea:focus {
               transform 300ms cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
+/* Transición fullscreen suave del chatbot solo en móvil */
+@media (max-width: 639px) {
+  .chatbot-window-panel {
+    transform-origin: bottom center;
+    transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+                transform 360ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+
+  .chatbot-window-panel.is-open {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  .chatbot-window-panel.is-closed {
+    opacity: 0;
+    transform: translate3d(0, 36px, 0) scale(0.96);
+    transition: opacity 240ms cubic-bezier(0.4, 0, 0.2, 1),
+                transform 260ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+  }
+}
+
+/* Transición Cortina Palermo (Brand Curtain Reveal) */
+@keyframes palermoCurtainReveal {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  28% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -108%, 0);
+  }
+}
+
+@keyframes palermoCurtainLogo {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) scale(0.96);
+  }
+}
+
+@keyframes clientPageEnter {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.palermo-curtain {
+  animation: palermoCurtainReveal 720ms cubic-bezier(0.76, 0, 0.24, 1) forwards;
+  will-change: transform;
+}
+
+.palermo-curtain-logo {
+  animation: palermoCurtainLogo 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
+}
+
+.client-page-transition {
+  animation: clientPageEnter 520ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palermo-curtain,
+  .palermo-curtain-logo,
+  .client-page-transition {
+    animation: none;
+  }
+  .palermo-curtain {
+    display: none;
+  }
+}
+
+
 

@@ -17,6 +17,7 @@ import { Mail, CheckCircle2, ChevronDown, Check } from "lucide-react"
 const TIPOS_MENSAJE = [
   { value: "Consulta", label: "Consulta" },
   { value: "Solicitud", label: "Solicitud" },
+  { value: "Presupuesto", label: "Presupuesto" },
   { value: "Reclamo", label: "Reclamo" },
   { value: "Sugerencia", label: "Sugerencia" },
   { value: "Felicitaciones", label: "Felicitaciones" },
@@ -418,7 +419,11 @@ export default function ContactPage() {
                   id="asunto"
                   value={asunto}
                   onChange={(e) => setAsunto(e.target.value)}
-                  placeholder="Escribe el motivo del contacto"
+                  placeholder={
+                    tipo === "Presupuesto"
+                      ? "Ej: Presupuesto para evento empresarial (30 personas)"
+                      : "Escribe el motivo del contacto"
+                  }
                   required
                   maxLength={120}
                   className="border-gray-300 dark:border-gray-700 rounded-xl focus-visible:ring-pink-500"
@@ -437,7 +442,11 @@ export default function ContactPage() {
                   id="mensaje"
                   value={mensaje}
                   onChange={(e) => setMensaje(e.target.value)}
-                  placeholder="Detalla tu mensaje aquí... (Mínimo 20 caracteres)"
+                  placeholder={
+                    tipo === "Presupuesto"
+                      ? "Cuéntanos qué necesitas: cantidad aproximada de personas o pizzas, fecha del evento, horario, si necesitas factura y cualquier requerimiento especial... (Mínimo 20 caracteres)"
+                      : "Detalla tu mensaje aquí... (Mínimo 20 caracteres)"
+                  }
                   required
                   rows={6}
                   maxLength={3000}

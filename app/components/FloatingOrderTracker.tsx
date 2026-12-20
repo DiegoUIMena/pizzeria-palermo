@@ -34,7 +34,7 @@ export default function FloatingOrderTracker() {
     const unlockAudio = () => {
       if (audioUnlockedRef.current) return
       
-      const silentAudio = new Audio('/notification.mp3')
+      const silentAudio = new Audio('/sounds/notification.mp3')
       silentAudio.volume = 0
       silentAudio.play()
         .then(() => {
@@ -209,7 +209,7 @@ export default function FloatingOrderTracker() {
       const isReadyForDelivery = activeOrder.tipoEntrega === 'Delivery' && activeOrder.estado === 'En camino'
 
       if ((isReadyForPickup || isReadyForDelivery) && !playedSound.has(activeOrder.id)) {
-        const audio = new Audio('/notification.mp3')
+        const audio = new Audio('/sounds/notification.mp3')
         audio.play()
           .then(() => {
             // Solo marcar como reproducido tras tener éxito
@@ -218,7 +218,7 @@ export default function FloatingOrderTracker() {
             
             audio.onended = () => {
               setTimeout(() => {
-                const secondAudio = new Audio('/notification.mp3')
+                const secondAudio = new Audio('/sounds/notification.mp3')
                 secondAudio.play().catch(e => console.log('Autoplay blocked second time in tracker:', e))
               }, 1500)
             }
@@ -240,7 +240,7 @@ export default function FloatingOrderTracker() {
       const isReadyForDelivery = activeOrder.tipoEntrega === 'Delivery' && activeOrder.estado === 'En camino'
 
       if ((isReadyForPickup || isReadyForDelivery) && !playedSound.has(activeOrder.id)) {
-        const audio = new Audio('/notification.mp3')
+        const audio = new Audio('/sounds/notification.mp3')
         audio.play()
           .then(() => {
             setPlayedSound(prev => new Set(prev).add(activeOrder.id))
@@ -249,7 +249,7 @@ export default function FloatingOrderTracker() {
             
             audio.onended = () => {
               setTimeout(() => {
-                const secondAudio = new Audio('/notification.mp3')
+                const secondAudio = new Audio('/sounds/notification.mp3')
                 secondAudio.play().catch(e => console.log('Autoplay blocked second time:', e))
               }, 1500)
             }

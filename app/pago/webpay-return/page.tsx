@@ -40,7 +40,6 @@ function WebpayReturnContent() {
 
         if (tbkToken && !tokenWs) {
           // El usuario canceló la transacción en Webpay (Volver a la tienda)
-          console.log("Transacción cancelada por el usuario (TBK_TOKEN presente)")
           const cancelWebpayFunction = httpsCallable(functions, "cancelWebpayTransaction")
           await cancelWebpayFunction({ 
             token: tbkToken,
@@ -62,14 +61,11 @@ function WebpayReturnContent() {
           return
         }
 
-        console.log("Token recibido:", tokenWs)
-
         // Llamar a la Cloud Function para confirmar la transacción
         const confirmWebpayFunction = httpsCallable(functions, "confirmWebpayTransaction")
         const response = await confirmWebpayFunction({ token: tokenWs })
 
         const data = response.data as any
-        console.log("Respuesta de confirmación:", data)
         setResult(data)
       } catch (err: any) {
         console.error("Error confirmando pago:", err)

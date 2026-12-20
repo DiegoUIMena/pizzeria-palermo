@@ -13,7 +13,7 @@ import {
 } from "@/lib/ingredient-portions"
 import { PosIngredientCard } from "./PosIngredientCard"
 import { useFirestorePizzaConfig } from "@/hooks/useFirestorePizzaConfig"
-import { usePizzaBuilderData } from "@/app/armar-pizza-nueva/hooks/usePizzaBuilderData"
+import { usePizzaBuilderData } from "@/app/(client)/armar-pizza-nueva/hooks/usePizzaBuilderData"
 import { useCart } from "@/app/context/CartContext"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -53,7 +53,6 @@ import {
   Utensils,
   Landmark
 } from "lucide-react"
-import { useTheme } from "next-themes"
 import { mercadoPagoPointService } from "@/lib/mercadopago-point"
 
 // Interfaces para desglose detallado de falta de stock y errores
@@ -362,7 +361,7 @@ function AnimatedCartItem({
           className={`p-2.5 rounded-xl border flex items-start gap-2.5 transition-colors ${
             isConflicted
               ? 'bg-red-950/30 border-red-600/70 ring-1 ring-red-500/40'
-              : 'bg-gray-950/60 border-gray-800/80 hover:border-gray-800'
+              : 'bg-slate-50 dark:bg-gray-950/60 border-slate-200 dark:border-gray-800/80 hover:border-slate-200 dark:border-gray-800'
           }`}
         >
           <div className="relative w-10 h-10 rounded-md overflow-hidden shrink-0">
@@ -382,20 +381,20 @@ function AnimatedCartItem({
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1">
-              <h4 className="font-bold text-sm text-white leading-tight break-words">{displayTitle}</h4>
+              <h4 className="font-bold text-sm text-slate-900 dark:text-white leading-tight break-words">{displayTitle}</h4>
               {isConflicted && (
                 <span className="shrink-0 text-[9px] bg-red-950 text-red-400 border border-red-800/70 px-1 py-0.2 rounded font-bold">
                   Sin Stock
                 </span>
               )}
             </div>
-            {detailsText && <p className="text-[10px] text-gray-400 leading-snug mt-0.5">{detailsText}</p>}
+            {detailsText && <p className="text-[10px] text-slate-600 dark:text-gray-400 leading-snug mt-0.5">{detailsText}</p>}
             {hasCollapsible && (
               <div className="mt-1">
                 <button
                   type="button"
                   onClick={() => setIsIngredientsOpen(prev => !prev)}
-                  className="inline-flex items-center gap-1 text-[10px] text-gray-400 hover:text-pink-400 transition-colors"
+                  className="inline-flex items-center gap-1 text-[10px] text-slate-600 dark:text-gray-400 hover:text-pink-400 transition-colors"
                   aria-expanded={isIngredientsOpen}
                   title={isIngredientsOpen ? 'Ocultar ingredientes' : 'Ver ingredientes'}
                 >
@@ -411,7 +410,7 @@ function AnimatedCartItem({
                   }`}
                 >
                   <div className="overflow-hidden">
-                    <p className="!text-xs text-gray-200 font-medium bg-gray-900/90 border border-gray-800 rounded-md px-2.5 py-1.5 leading-relaxed">
+                    <p className="!text-xs text-slate-800 dark:text-gray-200 font-medium bg-slate-100 dark:bg-gray-900/90 border border-slate-200 dark:border-gray-800 rounded-md px-2.5 py-1.5 leading-relaxed">
                       {collapsibleIngredients!.join(', ')}
                     </p>
                   </div>
@@ -423,17 +422,17 @@ function AnimatedCartItem({
                 ${(item.price * item.quantity).toLocaleString('es-CL')}
               </div>
               
-              <div className="flex items-center gap-1.5 bg-gray-900 border border-gray-800 rounded px-1.5 py-0.5">
+              <div className="flex items-center gap-1.5 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded px-1.5 py-0.5">
                 <button 
                   onClick={() => onUpdateQty(item.id, item.quantity - 1)}
-                  className="text-gray-400 hover:text-white"
+                  className="text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   <Minus className="w-3 h-3" />
                 </button>
-                <span className="text-[11px] font-bold text-white px-1">{item.quantity}</span>
+                <span className="text-[11px] font-bold text-slate-900 dark:text-white px-1">{item.quantity}</span>
                 <button 
                   onClick={() => onUpdateQty(item.id, item.quantity + 1)}
-                  className="text-gray-400 hover:text-white"
+                  className="text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   <Plus className="w-3 h-3" />
                 </button>
@@ -454,12 +453,6 @@ function AnimatedCartItem({
 
 export default function PresentialSalesPage() {
   const router = useRouter()
-  const { setTheme } = useTheme()
-
-  // Forzar tema oscuro para coherencia visual con la administración Palermo Dark POS
-  useEffect(() => {
-    setTheme("dark")
-  }, [setTheme])
 
   // Carga de datos unificada
   const { loading: dataLoading, error: dataError, itemsMenu, ingredients } = useFirestorePizzaConfig()
@@ -1032,7 +1025,7 @@ export default function PresentialSalesPage() {
       console.log('Enviando pedido POS a createOrder:', payload)
       
       const { httpsCallable } = await import("firebase/functions")
-      const { functions } = await import("@/lib/firebase")
+      const { adminFunctions: functions } = await import("@/lib/firebase-admin-client")
       
       const createOrderFunction = httpsCallable(functions, 'createOrder')
       
@@ -1316,7 +1309,7 @@ export default function PresentialSalesPage() {
 
   if (dataLoading) {
     return (
-      <div className="min-h-[80vh] flex flex-col items-center justify-center text-gray-400">
+      <div className="min-h-[80vh] flex flex-col items-center justify-center text-slate-600 dark:text-gray-400">
         <RefreshCw className="w-12 h-12 animate-spin text-pink-600 mb-4" />
         <p className="text-lg">Cargando menú e inventario de Palermo...</p>
       </div>
@@ -1328,14 +1321,14 @@ export default function PresentialSalesPage() {
       <div className="min-h-[80vh] flex flex-col items-center justify-center text-red-500 max-w-md mx-auto text-center">
         <AlertCircle className="w-16 h-16 mb-4" />
         <h2 className="text-2xl font-bold mb-2">Error al cargar datos</h2>
-        <p className="text-gray-400 mb-4">{dataError.message || 'No se pudo conectar a la base de datos de Palermo.'}</p>
+        <p className="text-slate-600 dark:text-gray-400 mb-4">{dataError.message || 'No se pudo conectar a la base de datos de Palermo.'}</p>
         <Button onClick={handleResetPOS} variant="outline">Reintentar</Button>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col lg:flex-row gap-4 h-full text-gray-100 bg-[#0c1322] min-h-[calc(100vh-5rem)] p-2">
+    <div className="flex flex-col lg:flex-row gap-4 h-full text-slate-900 dark:text-gray-100 min-h-[calc(100vh-5rem)]">
       
       {/* SECCIÓN IZQUIERDA: CATEGORÍAS */}
       <div className="w-full lg:w-48 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-x-visible pb-2 lg:pb-0">
@@ -1355,7 +1348,7 @@ export default function PresentialSalesPage() {
               className={`flex-1 lg:flex-initial flex items-center justify-start gap-3 py-6 px-4 rounded-xl text-left font-medium transition-all ${
                 isActive 
                   ? 'bg-pink-600 hover:bg-pink-700 text-white shadow-lg shadow-pink-900/30'
-                  : 'bg-gray-900 hover:bg-gray-800 text-gray-400 border border-gray-800'
+                  : 'bg-white dark:bg-gray-900 hover:bg-slate-100 dark:hover:bg-gray-800 text-slate-600 dark:text-gray-400 border border-slate-200 dark:border-gray-800'
               }`}
             >
               <Icon className="w-5 h-5 shrink-0" />
@@ -1366,9 +1359,9 @@ export default function PresentialSalesPage() {
       </div>
 
       {/* SECCIÓN CENTRAL: PRODUCTOS Y CATÁLOGO */}
-      <div className="flex-1 bg-gray-900/60 rounded-2xl border border-gray-800 p-4 flex flex-col gap-4 overflow-y-auto">
+      <div className="flex-1 bg-white dark:bg-gray-900/60 rounded-2xl border border-slate-200 dark:border-gray-800 p-4 flex flex-col gap-4 overflow-y-auto">
         <div className="flex justify-between items-center gap-4">
-          <h2 className="text-xl font-bold text-white capitalize">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white capitalize">
             {activeCategory === 'pizzas' && 'Pizzas del Menú'}
             {activeCategory === 'armar' && 'ARMAR PIZZA PERSONALIZADA ENTERA'}
             {activeCategory === 'duo' && 'ARMAR PIZZA DUO'}
@@ -1381,7 +1374,7 @@ export default function PresentialSalesPage() {
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-500" />
               <Input
                 placeholder="Buscar pizza..."
-                className="pl-9 bg-gray-950 border-gray-800 text-white"
+                className="pl-9 bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 text-slate-900 dark:text-white"
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
               />
@@ -1400,7 +1393,7 @@ export default function PresentialSalesPage() {
                 return (
                   <Card 
                     key={pizza.id} 
-                    className="bg-gray-950 border-gray-800 hover:border-pink-600/50 cursor-pointer transition-all duration-200 group overflow-hidden"
+                    className="bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 hover:border-pink-600/50 cursor-pointer transition-all duration-200 group overflow-hidden"
                     onClick={() => handleOpenPizzaConfig(pizza)}
                   >
                     <div className="h-40 overflow-hidden relative">
@@ -1424,8 +1417,8 @@ export default function PresentialSalesPage() {
                       </div>
                     </div>
                     <CardContent className="p-3.5">
-                      <h3 className="font-bold text-white text-base sm:text-lg mb-1">{pizza.nombre}</h3>
-                      <p className="text-sm sm:text-[15px] text-gray-200 leading-snug line-clamp-3 font-normal">
+                      <h3 className="font-bold text-slate-900 dark:text-white text-base sm:text-lg mb-1">{pizza.nombre}</h3>
+                      <p className="text-sm sm:text-[15px] text-slate-800 dark:text-gray-200 leading-snug line-clamp-3 font-normal">
                         {pizza.descripcion || 'Sin descripción'}
                       </p>
                     </CardContent>
@@ -1437,9 +1430,9 @@ export default function PresentialSalesPage() {
 
           {/* CATEGORÍA: ARMAR PIZZA */}
           {activeCategory === 'armar' && (
-            <div className="bg-[#11141c] border border-gray-800 rounded-2xl p-6 space-y-6 max-w-5xl mx-auto shadow-2xl">
+            <div className="bg-white dark:bg-[#11141c] border border-slate-200 dark:border-gray-800 rounded-2xl p-6 space-y-6 max-w-5xl mx-auto shadow-2xl">
               {/* Selector de tamaño centrado y espacioso */}
-              <div className="flex justify-center items-center border-b border-gray-800 pb-5">
+              <div className="flex justify-center items-center border-b border-slate-200 dark:border-gray-800 pb-5">
                 <div className="flex justify-center gap-6 sm:gap-8 w-full max-w-md">
                   {(['mediana', 'familiar'] as const).map(sz => (
                     <Button
@@ -1448,7 +1441,7 @@ export default function PresentialSalesPage() {
                       className={`flex-1 py-3 px-6 text-sm font-bold tracking-wider uppercase rounded-xl transition-all shadow-md ${
                         customPizza.size === sz
                           ? 'bg-pink-600 hover:bg-pink-500 text-white shadow-pink-900/40 ring-2 ring-pink-500/50'
-                          : 'bg-gray-900 text-gray-400 border border-gray-800 hover:bg-gray-800 hover:text-white'
+                          : 'bg-white dark:bg-gray-900 text-slate-600 dark:text-gray-400 border border-slate-200 dark:border-gray-800 hover:bg-slate-100 dark:hover:bg-gray-800 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       {sz.toUpperCase()}
@@ -1458,13 +1451,13 @@ export default function PresentialSalesPage() {
               </div>
 
               {/* Personalizaciones */}
-              <div className="grid grid-cols-3 gap-4 bg-gray-900/50 p-4 rounded-lg border border-gray-800">
+              <div className="grid grid-cols-3 gap-4 bg-slate-50 dark:bg-gray-900/50 p-4 rounded-lg border border-slate-200 dark:border-gray-800">
                 <label className="flex items-center gap-3 cursor-pointer text-sm">
                   <input
                     type="checkbox"
                     checked={customPizza.sinOregano}
                     onChange={e => setCustomPizza(prev => ({ ...prev, sinOregano: e.target.checked }))}
-                    className="w-4 h-4 rounded bg-gray-950 border-gray-800 text-pink-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 text-pink-600 focus:ring-0"
                   />
                   <span>Sin Orégano</span>
                 </label>
@@ -1473,7 +1466,7 @@ export default function PresentialSalesPage() {
                     type="checkbox"
                     checked={customPizza.sinQueso}
                     onChange={e => setCustomPizza(prev => ({ ...prev, sinQueso: e.target.checked }))}
-                    className="w-4 h-4 rounded bg-gray-950 border-gray-800 text-pink-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 text-pink-600 focus:ring-0"
                   />
                   <span>Sin Queso</span>
                 </label>
@@ -1482,7 +1475,7 @@ export default function PresentialSalesPage() {
                     type="checkbox"
                     checked={customPizza.sinSalsaTomate}
                     onChange={e => setCustomPizza(prev => ({ ...prev, sinSalsaTomate: e.target.checked }))}
-                    className="w-4 h-4 rounded bg-gray-950 border-gray-800 text-pink-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 text-pink-600 focus:ring-0"
                   />
                   <span>Sin Salsa de Tomate</span>
                 </label>
@@ -1490,16 +1483,16 @@ export default function PresentialSalesPage() {
 
               {/* Ingredientes Simples */}
               <div className="space-y-3.5">
-                <div className="flex items-center justify-between border-b border-gray-800/80 pb-2.5">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-gray-800/80 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <h4 className="text-sm font-bold text-gray-100 uppercase tracking-wider">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-gray-100 uppercase tracking-wider">
                       Ingredientes
                     </h4>
-                    <span className="text-[11px] font-medium text-gray-400">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-gray-400">
                       (Básicos del menú)
                     </span>
                   </div>
-                  <span className="text-sm sm:text-base font-extrabold text-pink-400 bg-pink-950/60 border border-pink-800/70 px-3.5 py-1 rounded-full shadow-sm">
+                  <span className="text-sm sm:text-base font-extrabold text-pink-700 dark:text-pink-400 bg-pink-100 dark:bg-pink-950/60 border border-pink-300 dark:border-pink-800/70 px-3.5 py-1 rounded-full shadow-sm">
                     +${getPreciosSegunTamano(customPizza.size).simple.toLocaleString('es-CL')} c/u
                   </span>
                 </div>
@@ -1533,16 +1526,16 @@ export default function PresentialSalesPage() {
 
               {/* Ingredientes Premium */}
               <div className="space-y-3.5 pt-2">
-                <div className="flex items-center justify-between border-b border-amber-900/40 pb-2.5">
+                <div className="flex items-center justify-between border-b border-amber-200 dark:border-amber-900/40 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <h4 className="text-sm sm:text-base font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <h4 className="text-sm sm:text-base font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
                       <span>Ingredientes Premium</span>
                     </h4>
-                    <span className="text-[11px] font-medium text-amber-400/80">
+                    <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400/80">
                       (Calidad gourmet)
                     </span>
                   </div>
-                  <span className="text-sm sm:text-base font-extrabold text-amber-300 bg-amber-950/60 border border-amber-700/70 px-3.5 py-1 rounded-full shadow-sm">
+                  <span className="text-sm sm:text-base font-extrabold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/70 px-3.5 py-1 rounded-full shadow-sm">
                     +${getPreciosSegunTamano(customPizza.size).premium.toLocaleString('es-CL')} c/u
                   </span>
                 </div>
@@ -1576,19 +1569,19 @@ export default function PresentialSalesPage() {
 
               {/* Comentarios */}
               <div className="space-y-2">
-                <label className="text-xs text-gray-400">Instrucciones o notas adicionales para la pizza:</label>
+                <label className="text-xs text-slate-600 dark:text-gray-400">Instrucciones o notas adicionales para la pizza:</label>
                 <Input
                   placeholder="Ej: Masa bien tostada, cortar en 12 trozos..."
                   value={customPizza.comments}
                   onChange={e => setCustomPizza(prev => ({ ...prev, comments: e.target.value }))}
-                  className="bg-gray-900 border-gray-800 text-white"
+                  className="bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800 text-slate-900 dark:text-white"
                 />
               </div>
 
               {/* Agregar */}
-              <div className="flex justify-between items-center border-t border-gray-800 pt-4">
+              <div className="flex justify-between items-center border-t border-slate-200 dark:border-gray-800 pt-4">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-base sm:text-lg font-bold text-gray-300">
+                  <span className="text-base sm:text-lg font-bold text-slate-700 dark:text-gray-300">
                     Total Pizza:
                   </span>
                   <span className="text-2xl sm:text-3xl font-black tracking-tight text-pink-500 drop-shadow-md">
@@ -1612,9 +1605,9 @@ export default function PresentialSalesPage() {
 
           {/* CATEGORÍA: PIZZAS DUO */}
           {activeCategory === 'duo' && (
-            <div className="bg-gray-950 border border-gray-800 rounded-xl p-5 sm:p-6 space-y-6 w-full max-w-6xl mx-auto">
+            <div className="bg-white dark:bg-gray-950 border border-slate-200 dark:border-gray-800 rounded-xl p-5 sm:p-6 space-y-6 w-full max-w-6xl mx-auto">
               {/* Selector de tamaño centrado y espacioso */}
-              <div className="flex justify-center items-center border-b border-gray-800 pb-5">
+              <div className="flex justify-center items-center border-b border-slate-200 dark:border-gray-800 pb-5">
                 <div className="flex justify-center gap-6 sm:gap-8 w-full max-w-md">
                   {(['mediana', 'familiar'] as const).map(sz => (
                     <Button
@@ -1633,7 +1626,7 @@ export default function PresentialSalesPage() {
                       className={`flex-1 py-3 px-6 text-sm font-bold tracking-wider uppercase rounded-xl transition-all shadow-md ${
                         duoPizza.size === sz
                           ? 'bg-pink-600 hover:bg-pink-500 text-white shadow-pink-900/40 ring-2 ring-pink-500/50'
-                          : 'bg-gray-900 text-gray-400 border border-gray-800 hover:bg-gray-800 hover:text-white'
+                          : 'bg-white dark:bg-gray-900 text-slate-600 dark:text-gray-400 border border-slate-200 dark:border-gray-800 hover:bg-slate-100 dark:hover:bg-gray-800 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       {sz.toUpperCase()}
@@ -1645,18 +1638,18 @@ export default function PresentialSalesPage() {
               {/* Selección de Mitades — cada una puede ser Variedad o Personalizada */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* MITAD 1 */}
-                <div className="space-y-3 bg-gray-900/40 p-4 rounded-xl border border-gray-800">
+                <div className="space-y-3 bg-slate-50 dark:bg-gray-900/40 p-4 rounded-xl border border-slate-200 dark:border-gray-800">
                   <div className="flex items-center justify-between">
                     <span className="text-base sm:text-lg font-black tracking-wide text-pink-500 uppercase drop-shadow-sm">
                       MITAD 1
                     </span>
-                    <div className="flex gap-1.5 bg-gray-950 p-1 rounded-xl border border-gray-800 shadow-inner">
+                    <div className="flex gap-1.5 bg-white dark:bg-gray-950 p-1 rounded-xl border border-slate-200 dark:border-gray-800 shadow-inner">
                       <button
                         onClick={() => setDuoPizza(prev => ({ ...prev, half1Type: 'menu', half1Simple: [], half1Premium: [] }))}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                           duoPizza.half1Type === 'menu'
                             ? 'bg-pink-600 text-white shadow-md shadow-pink-900/30'
-                            : 'text-gray-400 hover:text-white hover:bg-gray-900/60'
+                            : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-gray-900/60'
                         }`}
                       >
                         Variedad
@@ -1666,7 +1659,7 @@ export default function PresentialSalesPage() {
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                           duoPizza.half1Type === 'custom'
                             ? 'bg-pink-600 text-white shadow-md shadow-pink-900/30'
-                            : 'text-gray-400 hover:text-white hover:bg-gray-900/60'
+                            : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-gray-900/60'
                         }`}
                       >
                         Armar
@@ -1677,7 +1670,7 @@ export default function PresentialSalesPage() {
                   {duoPizza.half1Type === 'menu' ? (
                     /* Grid de botones tipo card para seleccionar variedad de pizza */
                     <div className="pos-half-mode-enter space-y-2">
-                      <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">
+                      <p className="text-[10px] text-black dark:text-gray-300 uppercase tracking-wider font-semibold">
                         Selecciona la variedad
                       </p>
                       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -1696,8 +1689,8 @@ export default function PresentialSalesPage() {
                                 onClick={() => setDuoPizza(prev => ({ ...prev, pizza1Name: p.nombre }))}
                                 className={`pos-pizza-card group flex flex-col items-center justify-between p-0 !transition-all !duration-200 select-none text-center h-[108px] sm:h-[114px] ${
                                   isSelected
-                                    ? '!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/50 !shadow-lg !shadow-pink-900/40 is-selected'
-                                    : '!bg-[#1c202a] !border !border-[#2e3444] hover:!border-pink-400/60 hover:!bg-[#242936] hover:!shadow-md'
+                                    ? '!bg-pink-50 dark:!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/30 dark:!ring-pink-500/50 !shadow-md dark:!shadow-lg dark:!shadow-pink-900/40 is-selected'
+                                    : '!bg-white dark:!bg-[#1c202a] !border !border-slate-200 dark:!border-[#2e3444] hover:!border-pink-400 dark:hover:!border-pink-400/60 hover:!bg-slate-50 dark:hover:!bg-[#242936] hover:!shadow-md'
                                 }`}
                               >
                                 {/* Check de selección */}
@@ -1723,12 +1716,12 @@ export default function PresentialSalesPage() {
                                 {/* Nombre y precio */}
                                 <div className="w-full shrink-0 flex flex-col items-center px-1 pb-0.5 pt-0.5 z-10">
                                   <span className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider leading-tight line-clamp-2 w-full text-center !transition-colors ${
-                                    isSelected ? '!text-pink-200' : 'text-gray-200 group-hover:text-white'
+                                    isSelected ? 'text-pink-900 dark:!text-pink-200' : 'text-slate-800 dark:text-gray-200 group-hover:text-slate-900 dark:hover:text-white'
                                   }`}>
                                     {p.nombre.toUpperCase()}
                                   </span>
                                   <span className={`text-[8px] font-semibold mt-0.5 leading-none ${
-                                    isSelected ? '!text-pink-300' : 'text-gray-500 group-hover:text-pink-400'
+                                    isSelected ? 'text-pink-700 dark:!text-pink-300' : 'text-gray-500 group-hover:text-pink-400'
                                   }`}>
                                     ${precio.toLocaleString('es-CL')}
                                   </span>
@@ -1742,11 +1735,11 @@ export default function PresentialSalesPage() {
                     <div className="pos-half-mode-enter space-y-4">
                       {/* Simples Mitad 1 */}
                       <div className="space-y-2.5">
-                        <div className="flex items-center justify-between border-b border-gray-800 pb-1.5">
-                          <span className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                        <div className="flex items-center justify-between border-b border-slate-200 dark:border-gray-800 pb-1.5">
+                          <span className="text-xs font-bold text-slate-700 dark:text-gray-300 uppercase tracking-wider">
                             Ingredientes Simples
                           </span>
-                          <span className="text-sm sm:text-base font-extrabold text-pink-400 bg-pink-950/60 border border-pink-800/70 px-3 py-0.5 rounded-full shadow-sm">
+                          <span className="text-sm sm:text-base font-extrabold text-pink-700 dark:text-pink-400 bg-pink-100 dark:bg-pink-950/60 border border-pink-300 dark:border-pink-800/70 px-3 py-0.5 rounded-full shadow-sm">
                             +${getPreciosSegunTamano(duoPizza.size).simple.toLocaleString('es-CL')} c/u
                           </span>
                         </div>
@@ -1780,11 +1773,11 @@ export default function PresentialSalesPage() {
 
                       {/* Premium Mitad 1 */}
                       <div className="space-y-2.5 pt-2">
-                        <div className="flex items-center justify-between border-b border-amber-900/40 pb-1.5">
-                          <span className="text-xs font-bold text-amber-300 uppercase tracking-wider">
+                        <div className="flex items-center justify-between border-b border-amber-200 dark:border-amber-900/40 pb-1.5">
+                          <span className="text-xs font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider">
                             Ingredientes Premium
                           </span>
-                          <span className="text-sm sm:text-base font-extrabold text-amber-300 bg-amber-950/60 border border-amber-700/70 px-3 py-0.5 rounded-full shadow-sm">
+                          <span className="text-sm sm:text-base font-extrabold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/70 px-3 py-0.5 rounded-full shadow-sm">
                             +${getPreciosSegunTamano(duoPizza.size).premium.toLocaleString('es-CL')} c/u
                           </span>
                         </div>
@@ -1820,18 +1813,18 @@ export default function PresentialSalesPage() {
                 </div>
 
                 {/* MITAD 2 */}
-                <div className="space-y-3 bg-gray-900/40 p-4 rounded-xl border border-gray-800">
+                <div className="space-y-3 bg-slate-50 dark:bg-gray-900/40 p-4 rounded-xl border border-slate-200 dark:border-gray-800">
                   <div className="flex items-center justify-between">
                     <span className="text-base sm:text-lg font-black tracking-wide text-pink-500 uppercase drop-shadow-sm">
                       MITAD 2
                     </span>
-                    <div className="flex gap-1.5 bg-gray-950 p-1 rounded-xl border border-gray-800 shadow-inner">
+                    <div className="flex gap-1.5 bg-white dark:bg-gray-950 p-1 rounded-xl border border-slate-200 dark:border-gray-800 shadow-inner">
                       <button
                         onClick={() => setDuoPizza(prev => ({ ...prev, half2Type: 'menu', half2Simple: [], half2Premium: [] }))}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                           duoPizza.half2Type === 'menu'
                             ? 'bg-pink-600 text-white shadow-md shadow-pink-900/30'
-                            : 'text-gray-400 hover:text-white hover:bg-gray-900/60'
+                            : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-gray-900/60'
                         }`}
                       >
                         Variedad
@@ -1841,7 +1834,7 @@ export default function PresentialSalesPage() {
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                           duoPizza.half2Type === 'custom'
                             ? 'bg-pink-600 text-white shadow-md shadow-pink-900/30'
-                            : 'text-gray-400 hover:text-white hover:bg-gray-900/60'
+                            : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-gray-900/60'
                         }`}
                       >
                         Armar
@@ -1852,7 +1845,7 @@ export default function PresentialSalesPage() {
                   {duoPizza.half2Type === 'menu' ? (
                     /* Grid de botones tipo card para seleccionar variedad de pizza */
                     <div className="pos-half-mode-enter space-y-2">
-                      <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">
+                      <p className="text-[10px] text-black dark:text-gray-300 uppercase tracking-wider font-semibold">
                         Selecciona la variedad
                       </p>
                       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -1871,8 +1864,8 @@ export default function PresentialSalesPage() {
                                 onClick={() => setDuoPizza(prev => ({ ...prev, pizza2Name: p.nombre }))}
                                 className={`pos-pizza-card group flex flex-col items-center justify-between p-0 !transition-all !duration-200 select-none text-center h-[108px] sm:h-[114px] ${
                                   isSelected
-                                    ? '!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/50 !shadow-lg !shadow-pink-900/40 is-selected'
-                                    : '!bg-[#1c202a] !border !border-[#2e3444] hover:!border-pink-400/60 hover:!bg-[#242936] hover:!shadow-md'
+                                    ? '!bg-pink-50 dark:!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/30 dark:!ring-pink-500/50 !shadow-md dark:!shadow-lg dark:!shadow-pink-900/40 is-selected'
+                                    : '!bg-white dark:!bg-[#1c202a] !border !border-slate-200 dark:!border-[#2e3444] hover:!border-pink-400 dark:hover:!border-pink-400/60 hover:!bg-slate-50 dark:hover:!bg-[#242936] hover:!shadow-md'
                                 }`}
                               >
                                 {/* Check de selección */}
@@ -1898,12 +1891,12 @@ export default function PresentialSalesPage() {
                                 {/* Nombre y precio */}
                                 <div className="w-full shrink-0 flex flex-col items-center px-1 pb-0.5 pt-0.5 z-10">
                                   <span className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider leading-tight line-clamp-2 w-full text-center !transition-colors ${
-                                    isSelected ? '!text-pink-200' : 'text-gray-200 group-hover:text-white'
+                                    isSelected ? 'text-pink-900 dark:!text-pink-200' : 'text-slate-800 dark:text-gray-200 group-hover:text-slate-900 dark:hover:text-white'
                                   }`}>
                                     {p.nombre.toUpperCase()}
                                   </span>
                                   <span className={`text-[8px] font-semibold mt-0.5 leading-none ${
-                                    isSelected ? '!text-pink-300' : 'text-gray-500 group-hover:text-pink-400'
+                                    isSelected ? 'text-pink-700 dark:!text-pink-300' : 'text-gray-500 group-hover:text-pink-400'
                                   }`}>
                                     ${precio.toLocaleString('es-CL')}
                                   </span>
@@ -1917,11 +1910,11 @@ export default function PresentialSalesPage() {
                     <div className="pos-half-mode-enter space-y-4">
                       {/* Simples Mitad 2 */}
                       <div className="space-y-2.5">
-                        <div className="flex items-center justify-between border-b border-gray-800 pb-1.5">
-                          <span className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                        <div className="flex items-center justify-between border-b border-slate-200 dark:border-gray-800 pb-1.5">
+                          <span className="text-xs font-bold text-slate-700 dark:text-gray-300 uppercase tracking-wider">
                             Ingredientes Simples
                           </span>
-                          <span className="text-sm sm:text-base font-extrabold text-pink-400 bg-pink-950/60 border border-pink-800/70 px-3 py-0.5 rounded-full shadow-sm">
+                          <span className="text-sm sm:text-base font-extrabold text-pink-700 dark:text-pink-400 bg-pink-100 dark:bg-pink-950/60 border border-pink-300 dark:border-pink-800/70 px-3 py-0.5 rounded-full shadow-sm">
                             +${getPreciosSegunTamano(duoPizza.size).simple.toLocaleString('es-CL')} c/u
                           </span>
                         </div>
@@ -1955,11 +1948,11 @@ export default function PresentialSalesPage() {
 
                       {/* Premium Mitad 2 */}
                       <div className="space-y-2.5 pt-2">
-                        <div className="flex items-center justify-between border-b border-amber-900/40 pb-1.5">
-                          <span className="text-xs font-bold text-amber-300 uppercase tracking-wider">
+                        <div className="flex items-center justify-between border-b border-amber-200 dark:border-amber-900/40 pb-1.5">
+                          <span className="text-xs font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider">
                             Ingredientes Premium
                           </span>
-                          <span className="text-sm sm:text-base font-extrabold text-amber-300 bg-amber-950/60 border border-amber-700/70 px-3 py-0.5 rounded-full shadow-sm">
+                          <span className="text-sm sm:text-base font-extrabold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/70 px-3 py-0.5 rounded-full shadow-sm">
                             +${getPreciosSegunTamano(duoPizza.size).premium.toLocaleString('es-CL')} c/u
                           </span>
                         </div>
@@ -1996,26 +1989,26 @@ export default function PresentialSalesPage() {
               </div>
 
               {/* Ingredientes Extra Generales (para toda la pizza) - Acordeón Desplegable */}
-              <div className="space-y-4 pt-2 border-t border-gray-800/80">
+              <div className="space-y-4 pt-2 border-t border-slate-200 dark:border-gray-800/80">
                 <button
                   type="button"
                   onClick={() => setIsDuoExtrasExpanded(prev => !prev)}
-                  className="w-full flex items-center gap-3 p-3 sm:p-3.5 rounded-xl bg-gray-900/60 hover:bg-gray-900 border border-gray-800 hover:border-gray-700 transition-all text-left group select-none cursor-pointer"
+                  className="w-full flex items-center gap-3 p-3 sm:p-3.5 rounded-xl bg-white dark:bg-gray-900/60 hover:bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 hover:border-slate-300 dark:border-gray-700 transition-all text-left group select-none cursor-pointer"
                 >
                   <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
                     (duoPizza.extraSimple.length + duoPizza.extraPremium.length) > 0 
                       ? 'bg-pink-600 text-white shadow-md shadow-pink-900/40' 
-                      : 'bg-gray-800 text-gray-400 group-hover:text-white'
+                      : 'bg-slate-100 dark:bg-gray-800 text-slate-600 dark:text-gray-400 group-hover:text-slate-900 dark:hover:text-white'
                   }`}>
                     <Plus className={`w-4 h-4 transition-transform duration-200 ${isDuoExtrasExpanded ? 'rotate-45' : ''}`} />
                   </div>
 
                   <div className="flex items-center gap-2.5 flex-wrap min-w-0 flex-1">
-                    <span className="text-sm font-bold text-white uppercase tracking-wider">
+                    <span className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                       INGREDIENTES EXTRA PARA TODA LA PIZZA
                     </span>
                     {(duoPizza.extraSimple.length + duoPizza.extraPremium.length) > 0 && (
-                      <span className="text-[11px] font-bold bg-pink-900/80 text-pink-300 border border-pink-700/60 px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
+                      <span className="text-[11px] font-bold bg-pink-100 dark:bg-pink-900/80 text-pink-800 dark:text-pink-300 border border-pink-300 dark:border-pink-700/60 px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
                         <Check className="w-3 h-3 stroke-[3]" />
                         {duoPizza.extraSimple.length + duoPizza.extraPremium.length} seleccionado{(duoPizza.extraSimple.length + duoPizza.extraPremium.length) > 1 ? 's' : ''}
                       </span>
@@ -2029,11 +2022,11 @@ export default function PresentialSalesPage() {
                     <div className="space-y-4 pt-1">
                     {/* Extras Simples */}
                     <div className="space-y-2.5">
-                      <div className="flex items-center justify-between border-b border-gray-800 pb-1.5">
-                        <span className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+                      <div className="flex items-center justify-between border-b border-slate-200 dark:border-gray-800 pb-1.5">
+                        <span className="text-xs font-bold text-slate-700 dark:text-gray-300 uppercase tracking-wider">
                           Extras Simples
                         </span>
-                        <span className="text-sm sm:text-base font-extrabold text-pink-400 bg-pink-950/60 border border-pink-800/70 px-3 py-0.5 rounded-full shadow-sm">
+                        <span className="text-sm sm:text-base font-extrabold text-pink-700 dark:text-pink-400 bg-pink-100 dark:bg-pink-950/60 border border-pink-300 dark:border-pink-800/70 px-3 py-0.5 rounded-full shadow-sm">
                           +${getPreciosSegunTamano(duoPizza.size).simple.toLocaleString('es-CL')} c/u
                         </span>
                       </div>
@@ -2067,16 +2060,16 @@ export default function PresentialSalesPage() {
 
                     {/* Extras Premium */}
                     <div className="space-y-2.5 pt-2">
-                      <div className="flex items-center justify-between border-b border-amber-900/40 pb-1.5">
+                      <div className="flex items-center justify-between border-b border-amber-200 dark:border-amber-900/40 pb-1.5">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-amber-300 uppercase tracking-wider">
+                          <span className="text-xs font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider">
                             Extras Premium
                           </span>
-                          <span className="text-[11px] font-medium text-amber-400/80">
+                          <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400/80">
                             (Calidad gourmet)
                           </span>
                         </div>
-                        <span className="text-sm sm:text-base font-extrabold text-amber-300 bg-amber-950/60 border border-amber-700/70 px-3 py-0.5 rounded-full shadow-sm">
+                        <span className="text-sm sm:text-base font-extrabold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/70 px-3 py-0.5 rounded-full shadow-sm">
                           +${getPreciosSegunTamano(duoPizza.size).premium.toLocaleString('es-CL')} c/u
                         </span>
                       </div>
@@ -2113,13 +2106,13 @@ export default function PresentialSalesPage() {
               </div>
 
               {/* Personalizaciones Básicas */}
-              <div className="grid grid-cols-3 gap-4 bg-gray-900/50 p-4 rounded-lg border border-gray-800">
+              <div className="grid grid-cols-3 gap-4 bg-slate-50 dark:bg-gray-900/50 p-4 rounded-lg border border-slate-200 dark:border-gray-800">
                 <label className="flex items-center gap-3 cursor-pointer text-sm">
                   <input
                     type="checkbox"
                     checked={duoPizza.sinOregano}
                     onChange={e => setDuoPizza(prev => ({ ...prev, sinOregano: e.target.checked }))}
-                    className="w-4 h-4 rounded bg-gray-950 border-gray-800 text-pink-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 text-pink-600 focus:ring-0"
                   />
                   <span>Sin Orégano</span>
                 </label>
@@ -2128,7 +2121,7 @@ export default function PresentialSalesPage() {
                     type="checkbox"
                     checked={duoPizza.sinQueso}
                     onChange={e => setDuoPizza(prev => ({ ...prev, sinQueso: e.target.checked }))}
-                    className="w-4 h-4 rounded bg-gray-950 border-gray-800 text-pink-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 text-pink-600 focus:ring-0"
                   />
                   <span>Sin Queso</span>
                 </label>
@@ -2137,7 +2130,7 @@ export default function PresentialSalesPage() {
                     type="checkbox"
                     checked={duoPizza.sinSalsaTomate}
                     onChange={e => setDuoPizza(prev => ({ ...prev, sinSalsaTomate: e.target.checked }))}
-                    className="w-4 h-4 rounded bg-gray-950 border-gray-800 text-pink-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 text-pink-600 focus:ring-0"
                   />
                   <span>Sin Salsa de Tomate</span>
                 </label>
@@ -2145,19 +2138,19 @@ export default function PresentialSalesPage() {
 
               {/* Comentarios */}
               <div className="space-y-2">
-                <label className="text-xs text-gray-400">Instrucciones o notas adicionales para la pizza:</label>
+                <label className="text-xs text-slate-600 dark:text-gray-400">Instrucciones o notas adicionales para la pizza:</label>
                 <Input
                   placeholder="Ej: Tostar bien, sin aceitunas en la mitad..."
                   value={duoPizza.comments}
                   onChange={e => setDuoPizza(prev => ({ ...prev, comments: e.target.value }))}
-                  className="bg-gray-900 border-gray-800 text-white"
+                  className="bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800 text-slate-900 dark:text-white"
                 />
               </div>
 
               {/* Agregar */}
-              <div className="flex justify-between items-center border-t border-gray-800 pt-4">
+              <div className="flex justify-between items-center border-t border-slate-200 dark:border-gray-800 pt-4">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-base sm:text-lg font-bold text-gray-300">
+                  <span className="text-base sm:text-lg font-bold text-slate-700 dark:text-gray-300">
                     Total Pizza Duo:
                   </span>
                   <span className="text-2xl sm:text-3xl font-black tracking-tight text-pink-500 drop-shadow-md">
@@ -2181,10 +2174,10 @@ export default function PresentialSalesPage() {
               {[...salsas, ...otrosExtras].map(extra => (
                 <Card 
                   key={extra.id}
-                  className="bg-gray-950 border-gray-800 hover:border-pink-600/50 transition-all cursor-pointer group overflow-hidden"
+                  className="bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 hover:border-pink-600/50 transition-all cursor-pointer group overflow-hidden"
                   onClick={() => handleAddItemFast(extra)}
                 >
-                  <div className="h-32 overflow-hidden relative bg-gray-900">
+                  <div className="h-32 overflow-hidden relative bg-white dark:bg-gray-900">
                     {extra.imagen ? (
                       <img 
                         src={getStorageUrl(extra.imagen)} 
@@ -2201,7 +2194,7 @@ export default function PresentialSalesPage() {
                     </div>
                   </div>
                   <CardContent className="p-3 text-center">
-                    <h3 className="font-semibold text-sm text-white line-clamp-1">{extra.nombre}</h3>
+                    <h3 className="font-semibold text-sm text-slate-900 dark:text-white line-clamp-1">{extra.nombre}</h3>
                   </CardContent>
                 </Card>
               ))}
@@ -2215,10 +2208,10 @@ export default function PresentialSalesPage() {
               {BEBIDAS_LIST.map(bebida => (
                 <Card 
                   key={bebida.id}
-                  className="bg-gray-950 border-gray-800 hover:border-pink-600/50 transition-all cursor-pointer group overflow-hidden"
+                  className="bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 hover:border-pink-600/50 transition-all cursor-pointer group overflow-hidden"
                   onClick={() => handleAddItemFast(bebida)}
                 >
-                  <div className="h-32 overflow-hidden relative bg-gray-900">
+                  <div className="h-32 overflow-hidden relative bg-white dark:bg-gray-900">
                     <img 
                       src={getStorageUrl(bebida.imagen)} 
                       alt={bebida.nombre}
@@ -2229,7 +2222,7 @@ export default function PresentialSalesPage() {
                     </div>
                   </div>
                   <CardContent className="p-3 text-center">
-                    <h3 className="font-semibold text-sm text-white line-clamp-2">{bebida.nombre}</h3>
+                    <h3 className="font-semibold text-sm text-slate-900 dark:text-white line-clamp-2">{bebida.nombre}</h3>
                   </CardContent>
                 </Card>
               ))}
@@ -2239,17 +2232,17 @@ export default function PresentialSalesPage() {
       </div>
 
       {/* SECCIÓN DERECHA: RESUMEN DE COMPRA / CARRITO POS */}
-      <div className="w-full lg:w-96 bg-gray-900 border border-gray-800 rounded-2xl p-4 flex flex-col gap-3.5 self-start pos-smooth-shift !transition-all !duration-300">
-        <div className="flex justify-between items-center border-b border-gray-800 pb-2">
+      <div className="w-full lg:w-96 bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-2xl p-4 flex flex-col gap-3.5 self-start pos-smooth-shift !transition-all !duration-300">
+        <div className="flex justify-between items-center border-b border-slate-200 dark:border-gray-800 pb-2">
           <div className="flex items-center gap-2">
             <ShoppingCart className="w-5 h-5 text-pink-500" />
-            <h2 className="text-lg font-bold text-white font-semibold">Pedido Actual</h2>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white font-semibold">Pedido Actual</h2>
           </div>
           <Button 
             onClick={handleResetPOS} 
             variant="ghost" 
             size="sm" 
-            className="text-xs text-gray-400 hover:text-red-500"
+            className="text-xs text-slate-600 dark:text-gray-400 hover:text-red-500"
           >
             Limpiar
           </Button>
@@ -2294,10 +2287,10 @@ export default function PresentialSalesPage() {
               setNameError(false)
             }
           }}
-          className={`bg-gray-950 text-xs h-9 text-white uppercase placeholder:normal-case text-center placeholder:text-center transition-all rounded-xl ${
+          className={`bg-white dark:bg-gray-950 text-xs h-9 text-slate-900 dark:text-white uppercase placeholder:normal-case text-center placeholder:text-center transition-all rounded-xl ${
             (!clientName.trim() && (nameError || activeCart.length > 0))
               ? 'pos-red-border-pulse focus-visible:!ring-red-500'
-              : '!border-gray-800 focus-visible:!ring-pink-500'
+              : '!border-slate-200 dark:border-gray-800 focus-visible:!ring-pink-500'
           }`}
         />
 
@@ -2325,13 +2318,13 @@ export default function PresentialSalesPage() {
 
         {/* Listado de Items en Carrito (Ubicado justo debajo de los datos del pedido) */}
         {activeCart.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl border border-dashed border-gray-800 bg-gray-950/30 text-gray-500 text-xs pos-smooth-shift !transition-all !duration-300">
+          <div className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl border border-dashed border-slate-200 dark:border-gray-800 bg-gray-950/30 text-gray-500 text-xs pos-smooth-shift !transition-all !duration-300">
             <ShoppingCart className="w-3.5 h-3.5 opacity-40" />
             <span>Sin productos en el pedido</span>
           </div>
         ) : (
           <div className="space-y-1.5 pos-smooth-shift !transition-all !duration-300">
-            <div className="flex items-center justify-between text-[11px] text-gray-400 font-semibold px-0.5">
+            <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-gray-400 font-semibold px-0.5">
               <span>Productos ({activeCart.reduce((acc, item) => acc + item.quantity, 0)})</span>
               <span className="text-[10px] text-gray-500 font-normal">
                 {activeCart.length} {activeCart.length === 1 ? 'ítem' : 'ítems'}
@@ -2409,10 +2402,10 @@ export default function PresentialSalesPage() {
         )}
 
         {/* Bloque Final de Cierre (Se desplaza hacia abajo suavemente con animación) */}
-        <div className="border-t border-gray-800/80 pt-3 space-y-3.5 pos-smooth-shift !transition-all !duration-300 !ease-in-out">
+        <div className="border-t border-slate-200 dark:border-gray-800/80 pt-3 space-y-3.5 pos-smooth-shift !transition-all !duration-300 !ease-in-out">
           {/* Subtotales y Totales */}
           <div className="space-y-2 text-xs">
-            <div className="flex justify-between text-gray-400">
+            <div className="flex justify-between text-slate-600 dark:text-gray-400">
               <span>Subtotal</span>
               <span>${subtotal.toLocaleString('es-CL')}</span>
             </div>
@@ -2428,7 +2421,7 @@ export default function PresentialSalesPage() {
                   value={discountAmount}
                   onChange={(e) => setDiscountAmount(e.target.value)}
                   placeholder="0"
-                  className="w-28 h-10 !text-xl md:!text-xl font-extrabold text-right text-emerald-400 bg-gray-900 border-emerald-800/60 focus-visible:ring-emerald-500 ml-1.5 px-2.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-28 h-10 !text-xl md:!text-xl font-extrabold text-right text-emerald-400 bg-white dark:bg-gray-900 border-emerald-800/60 focus-visible:ring-emerald-500 ml-1.5 px-2.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
             </div>
@@ -2444,12 +2437,12 @@ export default function PresentialSalesPage() {
                   value={deliveryAmount}
                   onChange={(e) => setDeliveryAmount(e.target.value)}
                   placeholder="0"
-                  className="w-28 h-10 !text-xl md:!text-xl font-extrabold text-right text-red-400 bg-gray-900 border-red-900/60 focus-visible:ring-red-500 ml-1.5 px-2.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-28 h-10 !text-xl md:!text-xl font-extrabold text-right text-red-400 bg-white dark:bg-gray-900 border-red-900/60 focus-visible:ring-red-500 ml-1.5 px-2.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
             </div>
 
-            <div className="flex justify-between text-white font-bold text-base border-t border-gray-800/50 pt-2">
+            <div className="flex justify-between text-slate-900 dark:text-white font-bold text-base border-t border-gray-800/50 pt-2">
               <span>Total</span>
               <span className="text-pink-500 font-bold">${total.toLocaleString('es-CL')}</span>
             </div>
@@ -2458,7 +2451,7 @@ export default function PresentialSalesPage() {
           {/* Selector de Método de Pago */}
           <div className="space-y-1.5">
             <label className="text-[10px] text-gray-500 uppercase font-semibold">Método de Pago</label>
-            <div className="grid grid-cols-4 gap-1.5 bg-gray-950 p-1.5 rounded-xl border border-gray-800">
+            <div className="grid grid-cols-4 gap-1.5 bg-white dark:bg-gray-950 p-1.5 rounded-xl border border-slate-200 dark:border-gray-800">
               {[
                 { id: 'Efectivo', label: 'Efectivo', icon: DollarSign },
                 { id: 'Tarjeta', label: 'Tarjeta', icon: CreditCard },
@@ -2477,7 +2470,7 @@ export default function PresentialSalesPage() {
                     className={`flex items-center justify-center py-3 rounded-lg transition-all ${
                       isSelected
                         ? 'bg-pink-600 text-white shadow-md shadow-pink-900/40'
-                        : 'text-gray-400 hover:text-white hover:bg-gray-900'
+                        : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:bg-gray-900'
                     }`}
                   >
                     <Icon className="w-7 h-7" />
@@ -2488,20 +2481,20 @@ export default function PresentialSalesPage() {
           </div>
 
           {/* Detalle del Pago Seleccionado */}
-          <div className="bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs min-h-[76px] flex flex-col justify-center">
+          <div className="bg-white dark:bg-gray-950 border border-slate-200 dark:border-gray-800 rounded-xl p-3 text-xs min-h-[76px] flex flex-col justify-center">
             
             {/* EFECTIVO */}
             {paymentMethod === 'Efectivo' && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-gray-300 font-semibold text-sm shrink-0">Efectivo $</span>
+                  <span className="text-slate-700 dark:text-gray-300 font-semibold text-sm shrink-0">Efectivo $</span>
                   <Input
                     type="number"
                     min="0"
                     placeholder="0"
                     value={receivedAmount}
                     onChange={e => setReceivedAmount(e.target.value)}
-                    className="w-32 h-9 !text-lg md:!text-lg font-extrabold text-right bg-gray-900 border-gray-800 text-white px-2.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    className="w-32 h-9 !text-lg md:!text-lg font-extrabold text-right bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800 text-slate-900 dark:text-white px-2.5 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
                 </div>
                 <div className="flex items-center justify-between text-green-400 font-bold text-sm border-t border-gray-800/60 pt-1.5">
@@ -2539,7 +2532,7 @@ export default function PresentialSalesPage() {
             disabled={isPaymentDisabled}
             className={`w-full font-bold py-5 text-sm rounded-xl transition-all shadow-lg ${
               isPaymentDisabled
-                ? 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700 shadow-none'
+                ? 'bg-slate-100 dark:bg-gray-800 text-gray-500 cursor-not-allowed border border-slate-300 dark:border-gray-700 shadow-none'
                 : 'bg-pink-600 hover:bg-pink-700 text-white shadow-pink-900/30'
             }`}
           >
@@ -2567,13 +2560,13 @@ export default function PresentialSalesPage() {
         open={!!selectedPizzaForConfig} 
         onOpenChange={(open) => !open && setSelectedPizzaForConfig(null)}
       >
-        <DialogContent className="bg-gray-950 border border-gray-800 text-white max-w-4xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader className="border-b border-gray-800 pb-3">
-            <DialogTitle className="text-lg sm:text-xl font-bold uppercase tracking-wide text-white">
+        <DialogContent className="bg-white dark:bg-gray-950 border border-slate-200 dark:border-gray-800 text-slate-900 dark:text-white max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader className="border-b border-slate-200 dark:border-gray-800 pb-3">
+            <DialogTitle className="text-lg sm:text-xl font-bold uppercase tracking-wide text-slate-900 dark:text-white">
               CONFIGURAR PIZZA {selectedPizzaForConfig?.nombre?.toUpperCase()}
             </DialogTitle>
             {selectedPizzaForConfig?.descripcion && (
-              <p className="text-sm sm:text-base text-gray-300 mt-1 leading-relaxed">
+              <p className="text-sm sm:text-base text-slate-700 dark:text-gray-300 mt-1 leading-relaxed">
                 {selectedPizzaForConfig.descripcion}
               </p>
             )}
@@ -2594,7 +2587,7 @@ export default function PresentialSalesPage() {
                         className={`flex-1 py-3 px-6 text-sm font-bold tracking-wider uppercase rounded-xl transition-all shadow-md ${
                           pizzaConfig.size === 'mediana'
                             ? 'bg-pink-600 hover:bg-pink-500 text-white shadow-pink-900/40 ring-2 ring-pink-500/50'
-                            : 'bg-gray-900 text-gray-400 border border-gray-800 hover:bg-gray-800 hover:text-white'
+                            : 'bg-white dark:bg-gray-900 text-slate-600 dark:text-gray-400 border border-slate-200 dark:border-gray-800 hover:bg-slate-100 dark:hover:bg-gray-800 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
                         MEDIANA
@@ -2607,7 +2600,7 @@ export default function PresentialSalesPage() {
                         className={`flex-1 py-3 px-6 text-sm font-bold tracking-wider uppercase rounded-xl transition-all shadow-md ${
                           pizzaConfig.size === 'familiar'
                             ? 'bg-pink-600 hover:bg-pink-500 text-white shadow-pink-900/40 ring-2 ring-pink-500/50'
-                            : 'bg-gray-900 text-gray-400 border border-gray-800 hover:bg-gray-800 hover:text-white'
+                            : 'bg-white dark:bg-gray-900 text-slate-600 dark:text-gray-400 border border-slate-200 dark:border-gray-800 hover:bg-slate-100 dark:hover:bg-gray-800 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
                         FAMILIAR
@@ -2618,48 +2611,48 @@ export default function PresentialSalesPage() {
               </div>
 
               {/* Personalizaciones Básicas */}
-              <div className="grid grid-cols-3 gap-3 bg-gray-900/50 p-3 rounded-lg border border-gray-800">
+              <div className="grid grid-cols-3 gap-3 bg-slate-50 dark:bg-gray-900/50 p-3 rounded-lg border border-slate-200 dark:border-gray-800">
                 <label className="flex items-center gap-2.5 cursor-pointer text-xs">
                   <input
                     type="checkbox"
                     checked={pizzaConfig.sinOregano}
                     onChange={e => setPizzaConfig(prev => ({ ...prev, sinOregano: e.target.checked }))}
-                    className="w-4 h-4 rounded bg-gray-950 border-gray-800 text-pink-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 text-pink-600 focus:ring-0"
                   />
-                  <span className="text-gray-300 font-medium">Sin Orégano</span>
+                  <span className="text-slate-700 dark:text-gray-300 font-medium">Sin Orégano</span>
                 </label>
                 <label className="flex items-center gap-2.5 cursor-pointer text-xs">
                   <input
                     type="checkbox"
                     checked={pizzaConfig.sinQueso}
                     onChange={e => setPizzaConfig(prev => ({ ...prev, sinQueso: e.target.checked }))}
-                    className="w-4 h-4 rounded bg-gray-950 border-gray-800 text-pink-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 text-pink-600 focus:ring-0"
                   />
-                  <span className="text-gray-300 font-medium">Sin Queso</span>
+                  <span className="text-slate-700 dark:text-gray-300 font-medium">Sin Queso</span>
                 </label>
                 <label className="flex items-center gap-2.5 cursor-pointer text-xs">
                   <input
                     type="checkbox"
                     checked={pizzaConfig.sinSalsaTomate}
                     onChange={e => setPizzaConfig(prev => ({ ...prev, sinSalsaTomate: e.target.checked }))}
-                    className="w-4 h-4 rounded bg-gray-950 border-gray-800 text-pink-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-white dark:bg-gray-950 border-slate-200 dark:border-gray-800 text-pink-600 focus:ring-0"
                   />
-                  <span className="text-gray-300 font-medium">Sin Salsa Tomate</span>
+                  <span className="text-slate-700 dark:text-gray-300 font-medium">Sin Salsa Tomate</span>
                 </label>
               </div>
 
               {/* Ingredientes Adicionales Simples */}
               <div className="space-y-3 pt-1">
-                <div className="flex items-center justify-between border-b border-gray-800 pb-2">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-gray-800 pb-2">
                   <div className="flex items-center gap-2">
-                    <h4 className="text-sm font-bold text-gray-100 uppercase tracking-wider">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-gray-100 uppercase tracking-wider">
                       Ingredientes Simples
                     </h4>
-                    <span className="text-[11px] font-medium text-gray-400">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-gray-400">
                       (Básicos del menú)
                     </span>
                   </div>
-                  <span className="text-sm sm:text-base font-extrabold text-pink-400 bg-pink-950/60 border border-pink-800/70 px-3.5 py-1 rounded-full shadow-sm">
+                  <span className="text-sm sm:text-base font-extrabold text-pink-700 dark:text-pink-400 bg-pink-100 dark:bg-pink-950/60 border border-pink-300 dark:border-pink-800/70 px-3.5 py-1 rounded-full shadow-sm">
                     +${getPreciosSegunTamano(pizzaConfig.size).simple.toLocaleString('es-CL')} c/u
                   </span>
                 </div>
@@ -2692,16 +2685,16 @@ export default function PresentialSalesPage() {
 
               {/* Ingredientes Adicionales Premium */}
               <div className="space-y-3 pt-2">
-                <div className="flex items-center justify-between border-b border-amber-900/40 pb-2">
+                <div className="flex items-center justify-between border-b border-amber-200 dark:border-amber-900/40 pb-2">
                   <div className="flex items-center gap-2">
-                    <h4 className="text-sm font-bold text-amber-300 uppercase tracking-wider">
+                    <h4 className="text-sm font-bold text-amber-700 dark:text-amber-300 uppercase tracking-wider">
                       Ingredientes Premium
                     </h4>
-                    <span className="text-[11px] font-medium text-amber-400/80">
+                    <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400/80">
                       (Calidad gourmet)
                     </span>
                   </div>
-                  <span className="text-sm sm:text-base font-extrabold text-amber-300 bg-amber-950/60 border border-amber-700/70 px-3.5 py-1 rounded-full shadow-sm">
+                  <span className="text-sm sm:text-base font-extrabold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700/70 px-3.5 py-1 rounded-full shadow-sm">
                     +${getPreciosSegunTamano(pizzaConfig.size).premium.toLocaleString('es-CL')} c/u
                   </span>
                 </div>
@@ -2734,21 +2727,21 @@ export default function PresentialSalesPage() {
 
               {/* Comentarios de la Pizza */}
               <div className="space-y-1.5 pt-1">
-                <label className="text-xs text-gray-400 font-semibold uppercase">Instrucciones Especiales</label>
+                <label className="text-xs text-slate-600 dark:text-gray-400 font-semibold uppercase">Instrucciones Especiales</label>
                 <Input
                   placeholder="Ej: Hornear poco rato, champiñones solo a un lado..."
                   value={pizzaConfig.comments}
                   onChange={e => setPizzaConfig(prev => ({ ...prev, comments: e.target.value }))}
-                  className="bg-gray-900 border-gray-800 text-xs sm:text-sm text-white"
+                  className="bg-white dark:bg-gray-900 border-slate-200 dark:border-gray-800 text-xs sm:text-sm text-slate-900 dark:text-white"
                 />
               </div>
 
             </div>
           )}
 
-          <DialogFooter className="border-t border-gray-800 pt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <DialogFooter className="border-t border-slate-200 dark:border-gray-800 pt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-baseline gap-2">
-              <span className="text-base sm:text-lg font-bold text-gray-300">
+              <span className="text-base sm:text-lg font-bold text-slate-700 dark:text-gray-300">
                 Total Pizza:
               </span>
               <span className="text-2xl sm:text-3xl font-black tracking-tight text-pink-500 drop-shadow-md">
@@ -2766,7 +2759,7 @@ export default function PresentialSalesPage() {
               <Button 
                 onClick={() => setSelectedPizzaForConfig(null)}
                 variant="ghost" 
-                className="flex-1 sm:flex-none text-gray-400 hover:text-white text-xs sm:text-sm h-10 px-4"
+                className="flex-1 sm:flex-none text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white text-xs sm:text-sm h-10 px-4"
               >
                 Cancelar
               </Button>
@@ -2786,16 +2779,16 @@ export default function PresentialSalesPage() {
         open={showSuccessDialog} 
         onOpenChange={(open) => !open && handleResetPOS()}
       >
-        <DialogContent className="bg-gray-950 border border-gray-800 text-white max-w-sm text-center">
+        <DialogContent className="bg-white dark:bg-gray-950 border border-slate-200 dark:border-gray-800 text-slate-900 dark:text-white max-w-sm text-center">
           <div className="py-4 space-y-4">
             <div className="w-12 h-12 bg-green-500 text-black rounded-full flex items-center justify-center mx-auto">
               <Check className="w-7 h-7 stroke-[3px]" />
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-lg font-bold text-white">¡Venta Registrada Exitosamente!</h3>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">¡Venta Registrada Exitosamente!</h3>
               {successOrder && (
-                <p className="text-xs text-gray-400">N° Pedido Generado: <strong>{successOrder.orderNumber}</strong></p>
+                <p className="text-xs text-slate-600 dark:text-gray-400">N° Pedido Generado: <strong>{successOrder.orderNumber}</strong></p>
               )}
             </div>
 
@@ -2820,7 +2813,7 @@ export default function PresentialSalesPage() {
               <Button
                 onClick={handleResetPOS}
                 variant="outline"
-                className="w-full border-gray-800 text-gray-300 hover:bg-gray-900 text-xs py-2"
+                className="w-full border-slate-200 dark:border-gray-800 text-slate-700 dark:text-gray-300 hover:bg-white dark:bg-gray-900 text-xs py-2"
               >
                 Nueva Venta
               </Button>
@@ -2838,11 +2831,11 @@ export default function PresentialSalesPage() {
           }
         }}
       >
-        <DialogContent className="bg-gray-950 border border-gray-800 text-white max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="bg-white dark:bg-gray-950 border border-slate-200 dark:border-gray-800 text-slate-900 dark:text-white max-w-xl max-h-[90vh] overflow-y-auto">
           {saleError && (
             <div className="space-y-5 py-2">
               {/* Encabezado con Icono Temático */}
-              <div className="flex items-start gap-3.5 pb-2 border-b border-gray-800/80">
+              <div className="flex items-start gap-3.5 pb-2 border-b border-slate-200 dark:border-gray-800/80">
                 <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
                   saleError.type === 'inventory' 
                     ? 'bg-red-950/80 text-red-400 border border-red-800/80 shadow-lg shadow-red-950/50' 
@@ -2856,10 +2849,10 @@ export default function PresentialSalesPage() {
                   {(saleError.type === 'validation' || saleError.type === 'general') && <AlertTriangle className="w-6 h-6" />}
                 </div>
                 <div className="flex-1">
-                  <DialogTitle className="text-lg font-bold text-white leading-tight">
+                  <DialogTitle className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
                     {saleError.title}
                   </DialogTitle>
-                  <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                  <p className="text-xs text-slate-600 dark:text-gray-400 mt-1 leading-relaxed">
                     {saleError.message}
                   </p>
                 </div>
@@ -2869,7 +2862,7 @@ export default function PresentialSalesPage() {
               {saleError.type === 'inventory' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs uppercase font-bold text-gray-400 tracking-wider">
+                    <span className="text-xs uppercase font-bold text-slate-600 dark:text-gray-400 tracking-wider">
                       Desglose de Ingredientes Insuficientes
                     </span>
                     <span className="text-[10px] text-red-400 bg-red-950/60 border border-red-900/60 px-2 py-0.5 rounded-full font-medium">
@@ -2886,14 +2879,14 @@ export default function PresentialSalesPage() {
                         >
                           <div className="flex items-center gap-2 text-pink-400 font-semibold text-xs">
                             <Pizza className="w-4 h-4 shrink-0 text-pink-500" />
-                            <span className="text-white font-bold">{prod.item}</span>
+                            <span className="text-slate-900 dark:text-white font-bold">{prod.item}</span>
                           </div>
 
                           <div className="space-y-1.5 pl-5">
                             {prod.missing.map((ing, iIdx) => (
                               <div 
                                 key={iIdx} 
-                                className="flex flex-wrap items-center justify-between gap-2 bg-gray-950/70 border border-gray-800/80 rounded-lg p-2 text-xs"
+                                className="flex flex-wrap items-center justify-between gap-2 bg-gray-950/70 border border-slate-200 dark:border-gray-800/80 rounded-lg p-2 text-xs"
                               >
                                 <div className="flex items-center gap-2">
                                   <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
@@ -2901,9 +2894,9 @@ export default function PresentialSalesPage() {
                                 </div>
                                 <div className="flex items-center gap-1.5 text-[11px]">
                                   {typeof ing.needed === 'number' || typeof ing.available === 'number' ? (
-                                    <div className="flex items-center gap-2 text-gray-400">
+                                    <div className="flex items-center gap-2 text-slate-600 dark:text-gray-400">
                                       {typeof ing.needed === 'number' && (
-                                        <span>Necesario: <strong className="text-white">{ing.needed}{ing.unidad || 'gr'}</strong></span>
+                                        <span>Necesario: <strong className="text-slate-900 dark:text-white">{ing.needed}{ing.unidad || 'gr'}</strong></span>
                                       )}
                                       <span className="text-gray-600">|</span>
                                       {typeof ing.available === 'number' && (
@@ -2935,7 +2928,7 @@ export default function PresentialSalesPage() {
                 <div className="bg-amber-950/25 border border-amber-800/40 rounded-xl p-3 flex items-start gap-2.5 text-xs text-amber-200">
                   <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <div className="space-y-0.5">
-                    <span className="font-bold text-amber-300 block">¿Cómo solucionarlo?</span>
+                    <span className="font-bold text-amber-700 dark:text-amber-300 block">¿Cómo solucionarlo?</span>
                     <p className="text-[11px] text-amber-200/90 leading-relaxed">
                       {saleError.helpSuggestion}
                     </p>
@@ -2944,12 +2937,12 @@ export default function PresentialSalesPage() {
               )}
 
               {/* Botones de Acción del Diálogo */}
-              <div className="flex flex-col sm:flex-row justify-between items-center gap-2 pt-2 border-t border-gray-800/80">
+              <div className="flex flex-col sm:flex-row justify-between items-center gap-2 pt-2 border-t border-slate-200 dark:border-gray-800/80">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => window.open('/admin/inventario', '_blank')}
-                  className="w-full sm:w-auto border-gray-800 text-gray-300 hover:bg-gray-900 text-xs h-9 flex items-center gap-1.5"
+                  className="w-full sm:w-auto border-slate-200 dark:border-gray-800 text-slate-700 dark:text-gray-300 hover:bg-white dark:bg-gray-900 text-xs h-9 flex items-center gap-1.5"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Ir al Módulo de Inventario

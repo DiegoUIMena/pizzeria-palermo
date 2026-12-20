@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react"
-import { formatComandaItemName, formatComandaHalfLabel } from "@/lib/comanda-format"
+import { formatComandaItemName, formatComandaHalfLabel, formatComandaHalfAdjustments } from "@/lib/comanda-format"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -43,7 +43,7 @@ import {
 } from "lucide-react"
 import { useFormattedAdminOrders } from "../../../hooks/useAdminOrders"
 import { useAlarms } from "../context/AlarmsContext"
-import { db } from "@/lib/firebase"
+import { adminDb as db } from "@/lib/firebase-admin-client"
 import { doc, updateDoc, deleteField, collection, query, where, onSnapshot } from "firebase/firestore"
 import { DeliveryCashStandbyDock, type CashStandbyOrder } from "./components/DeliveryCashStandbyDock"
 import { CombinePaymentIcon } from "./components/CombinePaymentIcon"
@@ -974,7 +974,8 @@ export default function AdminPedidos() {
     } else {
       switch (current) {
         case "Pendiente": return "En preparación"
-        case "En preparación": return "En camino"
+        case "En preparación": return "Pedido Listo"
+        case "Pedido Listo": return "En camino"
         case "En camino": return "Entregado"
         default: return null
       }
@@ -993,7 +994,8 @@ export default function AdminPedidos() {
     } else {
       switch (current) {
         case "Pendiente": return "Elaboración"
-        case "En preparación": return "Delivery"
+        case "En preparación": return "Listo"
+        case "Pedido Listo": return "Delivery"
         case "En camino": return "Entregado"
         default: return ""
       }
@@ -1487,7 +1489,7 @@ export default function AdminPedidos() {
       const newTiempos = { ...prevTiempos };
 
       pedidos.forEach(p => {
-        if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Entregado", "Cancelado", "En camino"].includes(p.estado)) {
+        if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Pedido Listo", "Entregado", "Cancelado", "En camino"].includes(p.estado)) {
           if (newTiempos[p.documentId] !== p.tiempoEstimadoMinutos) {
             newTiempos[p.documentId] = p.tiempoEstimadoMinutos;
             tiemposChanged = true;
@@ -1499,7 +1501,7 @@ export default function AdminPedidos() {
     });
 
     pedidos.forEach(p => {
-      if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Entregado", "Cancelado", "En camino"].includes(p.estado)) {
+      if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Pedido Listo", "Entregado", "Cancelado", "En camino"].includes(p.estado)) {
         const ini = new Date(p.tiempoEstimadoInicio).getTime();
         const total = p.tiempoEstimadoMinutos * 60;
         const trans = Math.floor((nowMs - ini) / 1000);
@@ -1517,7 +1519,7 @@ export default function AdminPedidos() {
       // Eliminar pedidos entregados, cancelados o en camino (delivery)
       for (const id in newCuentas) {
         const pedido = pedidos.find(p => p.documentId === id);
-        if (pedido && (pedido.estado === "Entregado" || pedido.estado === "Cancelado" || pedido.estado === "En camino")) {
+        if (pedido && (pedido.estado === "Pedido Listo" || pedido.estado === "Entregado" || pedido.estado === "Cancelado" || pedido.estado === "En camino")) {
           delete newCuentas[id];
           cuentasChanged = true;
         }
@@ -1525,7 +1527,7 @@ export default function AdminPedidos() {
 
       // Sincronizar pedidos activos que aún no tienen cuenta regresiva iniciada o presentan desfase
       pedidos.forEach(p => {
-        if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Entregado", "Cancelado", "En camino"].includes(p.estado)) {
+        if (p.tiempoEstimadoInicio && p.tiempoEstimadoMinutos && !["Pedido Listo", "Entregado", "Cancelado", "En camino"].includes(p.estado)) {
           const ini = new Date(p.tiempoEstimadoInicio).getTime();
           const total = p.tiempoEstimadoMinutos * 60;
           const trans = Math.floor((nowMs - ini) / 1000);
@@ -1577,10 +1579,10 @@ export default function AdminPedidos() {
     )
   })
 
-  if (isLoading) return <div className="min-h-screen bg-gray-50 dark:bg-gray-900"><p className="p-8 text-center dark:text-white">Cargando pedidos...</p></div>
+  if (isLoading) return <div className="w-full"><p className="p-8 text-center dark:text-white">Cargando pedidos...</p></div>
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="w-full">
       <style>{`
         @keyframes popoverDeliveryIn {
           0% {
@@ -2961,12 +2963,14 @@ export default function AdminPedidos() {
                     if (half1Extras.length) {
                       half1Extras.forEach((ex: string) => detalles.push(`+ ${ex}`))
                     }
+                    formatComandaHalfAdjustments(item.half1).forEach((adj) => detalles.push(adj))
 
                     detalles.push('\u00A0')
                     detalles.push(formatComandaHalfLabel(2, item.half2?.variety || item.pizza2))
                     if (half2Extras.length) {
                       half2Extras.forEach((ex: string) => detalles.push(`+ ${ex}`))
                     }
+                    formatComandaHalfAdjustments(item.half2).forEach((adj) => detalles.push(adj))
 
                     const h1Raw = [...(item.half1?.simpleIngredients || []), ...(item.half1?.premiumIngredients || [])]
                     const h2Raw = [...(item.half2?.simpleIngredients || []), ...(item.half2?.premiumIngredients || [])]

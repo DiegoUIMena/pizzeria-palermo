@@ -19,8 +19,8 @@ import {
 } from 'lucide-react'
 import { collection, query, where, onSnapshot } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
-import { db, functions } from '@/lib/firebase'
-import { useAuth } from '@/app/context/AuthContext'
+import { adminDb as db, adminFunctions as functions } from '@/lib/firebase-admin-client'
+import { useAdminAuth } from '@/app/admin/context/AdminAuthContext'
 
 interface AdminUserItem {
   id: string
@@ -36,7 +36,7 @@ interface AdminUsersModalProps {
 }
 
 export default function AdminUsersModal({ isOpen, onClose }: AdminUsersModalProps) {
-  const { user: currentUser } = useAuth()
+  const { user: currentUser } = useAdminAuth()
 
   // Lista de administradores
   const [admins, setAdmins] = useState<AdminUserItem[]>([])

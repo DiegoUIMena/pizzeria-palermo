@@ -17,7 +17,7 @@ import {
   LogOut,
   ShieldAlert,
 } from 'lucide-react'
-import { useAuth } from '@/app/context/AuthContext'
+import { useAdminAuth } from '@/app/admin/context/AdminAuthContext'
 
 interface AdminLoginProps {
   onSuccess?: () => void
@@ -25,7 +25,7 @@ interface AdminLoginProps {
 
 export default function AdminLogin({ onSuccess }: AdminLoginProps) {
   const router = useRouter()
-  const { user, isAuthenticated, loginAdmin, logout } = useAuth()
+  const { user, isAuthenticated, loginAdmin, logout } = useAdminAuth()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')

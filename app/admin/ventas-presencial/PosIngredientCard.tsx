@@ -41,21 +41,25 @@ export function PosIngredientCard({
     variant === "premium"
       ? {
           selectedCard:
-            "!bg-[#2b2010] !border-2 !border-amber-500 !ring-2 !ring-amber-500/40 !shadow-lg !shadow-amber-900/40 is-selected",
+            "!bg-amber-50 dark:!bg-[#2b2010] !border-2 !border-amber-500 !ring-2 !ring-amber-500/30 dark:!ring-amber-500/40 !shadow-md dark:!shadow-lg dark:!shadow-amber-900/40 is-selected",
           badge: "bg-amber-500 text-gray-950",
-          text: isSelected ? "text-amber-300" : "text-gray-200 group-hover:text-white",
-          price: "text-amber-400",
-          stepperBg: "bg-[#151922]/90 border-amber-500/50",
-          stepperBtn: "text-amber-300 hover:bg-amber-500/20",
+          text: isSelected
+            ? "text-amber-900 dark:text-amber-300"
+            : "text-slate-800 dark:text-gray-200 group-hover:text-slate-950 dark:group-hover:text-white",
+          price: "text-amber-700 dark:text-amber-400",
+          stepperBg: "bg-white/95 dark:bg-[#151922]/90 border-amber-300 dark:border-amber-500/50",
+          stepperBtn: "text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20",
         }
       : {
           selectedCard:
-            "!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/50 !shadow-lg !shadow-pink-900/40 is-selected",
+            "!bg-pink-50 dark:!bg-[#2b1424] !border-2 !border-pink-500 !ring-2 !ring-pink-500/30 dark:!ring-pink-500/50 !shadow-md dark:!shadow-lg dark:!shadow-pink-900/40 is-selected",
           badge: "bg-pink-600 text-white",
-          text: isSelected ? "text-pink-300" : "text-gray-200 group-hover:text-white",
-          price: "text-pink-400",
-          stepperBg: "bg-[#151922]/90 border-pink-500/50",
-          stepperBtn: "text-pink-300 hover:bg-pink-500/20",
+          text: isSelected
+            ? "text-pink-900 dark:text-pink-300"
+            : "text-slate-800 dark:text-gray-200 group-hover:text-slate-950 dark:group-hover:text-white",
+          price: "text-pink-700 dark:text-pink-400",
+          stepperBg: "bg-white/95 dark:bg-[#151922]/90 border-pink-300 dark:border-pink-500/50",
+          stepperBtn: "text-pink-700 dark:text-pink-300 hover:bg-pink-100 dark:hover:bg-pink-500/20",
         }
 
   const handleCardClick = () => {
@@ -89,10 +93,10 @@ export function PosIngredientCard({
           : "h-[116px] sm:h-[122px]"
       } ${
         isAgotado
-          ? "!opacity-35 !grayscale !cursor-not-allowed !border !border-gray-800 !bg-[#151922]"
+          ? "!opacity-45 !grayscale !cursor-not-allowed !border !border-slate-200 dark:!border-gray-800 !bg-slate-100 dark:!bg-[#151922]"
           : isSelected
           ? `${theme.selectedCard} cursor-pointer`
-          : "!bg-[#1c202a] !border !border-[#2e3444] hover:!border-gray-400 hover:!bg-[#242936] hover:!shadow-md cursor-pointer"
+          : "!bg-white dark:!bg-[#1c202a] !border !border-slate-200 dark:!border-[#2e3444] hover:!border-pink-400 dark:hover:!border-gray-400 hover:!bg-slate-50 dark:hover:!bg-[#242936] hover:!shadow-md cursor-pointer"
       }`}
     >
       {/* Badge de cantidad / Check */}
@@ -106,7 +110,7 @@ export function PosIngredientCard({
 
       {/* Badge de Agotado */}
       {isAgotado && (
-        <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-950 text-red-400 border border-red-800/80 px-1 py-0.5 rounded shadow">
+        <span className="absolute top-1.5 right-1.5 z-10 text-[8px] font-bold bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-400 border border-red-300 dark:border-red-800/80 px-1 py-0.5 rounded shadow">
           Agotado
         </span>
       )}

@@ -55,20 +55,20 @@ export default function AdminReportes() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white dark:bg-gray-900">
-        <main className="container mx-auto px-4 py-8">
+      <div className="w-full">
+        <div className="py-2">
           <div className="text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-pink-500 mx-auto mb-4"></div>
             <p className="text-gray-600 dark:text-gray-400">Cargando reportes...</p>
           </div>
-        </main>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-white dark:bg-gray-900">
-      <main className="container mx-auto px-4 py-8">
+    <div className="w-full">
+      <div className="py-2">
         <div className="no-print flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           <div>
             <h1 className="text-3xl font-bold text-gray-800 dark:text-white mb-2">Reportes y Análisis</h1>
@@ -485,7 +485,7 @@ export default function AdminReportes() {
             <DeliveryReportTab orders={orders} />
           </TabsContent>
         </Tabs>
-      </main>
+      </div>
     </div>
   )
 }

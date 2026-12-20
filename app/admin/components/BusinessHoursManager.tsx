@@ -9,7 +9,8 @@ import { Switch } from "@/components/ui/switch"
 import { Clock, Upload, X, Check, AlertCircle } from "lucide-react"
 import { doc, getDoc, setDoc } from "firebase/firestore"
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage"
-import { db, storage } from "@/lib/firebase"
+import { compressImageToWebP } from "@/lib/image-compression"
+import { adminDb as db, adminStorage as storage } from "@/lib/firebase-admin-client"
 import Image from "next/image"
 
 interface BusinessHoursConfig {
@@ -115,7 +116,8 @@ export default function BusinessHoursManager() {
         const imageId = `banner_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
         const storageRef = ref(storage, `banners-closed/${imageId}`)
         
-        await uploadBytes(storageRef, file)
+        const optimizedFile = await compressImageToWebP(file)
+        await uploadBytes(storageRef, optimizedFile)
         const url = await getDownloadURL(storageRef)
 
         newImages.push({

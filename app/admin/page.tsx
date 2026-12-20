@@ -61,7 +61,7 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="container mx-auto p-6">
+    <div className="py-2">
       <div className="mb-8 space-y-3">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>

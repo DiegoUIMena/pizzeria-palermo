@@ -24,7 +24,13 @@ const PUNTOS_FAQ_CATEGORIES: FaqCategory[] = [
         id: "como-unirse",
         question: "¿Cómo me uno al programa?",
         answer:
-          "Solo debes crear tu cuenta gratis en nuestro sitio web. Desde tu primera compra con sesión iniciada comenzarás a acumular puntos automáticamente. Las compras realizadas en modo invitado no acumulan Puntos Palermo.",
+          "Solo debes crear tu cuenta gratis registrándote en nuestro sitio web. Verás que al registrarte aparecerá el ícono de Puntos Palermo al lado del ícono de tu usuario. Debes dirigirte a la pantalla de Puntos Palermo y habilitar por única vez tu cuenta para acumular Puntos Palermo ingresando el número de tu RUT y listo. Una vez activada, desde tu primera compra con sesión iniciada comenzarás a acumular puntos automáticamente. Las compras realizadas en modo invitado no acumulan Puntos Palermo.",
+      },
+      {
+        id: "por-que-rut",
+        question: "¿Por qué debo ingresar mi RUT para activar Puntos Palermo?",
+        answer:
+          "El RUT se solicita por única vez para vincular tu cuenta de Puntos Palermo de forma personal e intransferible. Esto nos permite proteger tu saldo para que solo tú puedas acumular y canjear tus puntos, evitar cuentas duplicadas manteniendo el programa justo para todos, y validar tu identidad rápidamente si necesitas soporte con un pedido o canje. Tus datos son confidenciales y se utilizan únicamente para el funcionamiento del programa.",
       },
       {
         id: "cuantos-puntos",

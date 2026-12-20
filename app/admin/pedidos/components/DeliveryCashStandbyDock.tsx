@@ -213,6 +213,14 @@ export const DeliveryCashStandbyDock = React.memo(function DeliveryCashStandbyDo
     setAnimatingOrders((prev) => ({ ...prev, [target.documentId]: target }));
     setConfirmingIds((prev) => ({ ...prev, [target.documentId]: "piggy" }));
 
+    // Reproducir sonido de moneda sincronizado con la animación del chanchito
+    try {
+      const coinAudio = new Audio("/sounds/coin.mp3");
+      coinAudio.play().catch(() => {});
+    } catch {
+      // Ignorar si el navegador bloquea la reproducción de audio
+    }
+
     try {
       await onConfirmCashDelivered(target.documentId);
 

@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Trash2, Upload, Loader2, Sparkles, Pencil } from "lucide-react"
-import { db, storage } from "@/lib/firebase"
+import { adminDb as db, adminStorage as storage } from "@/lib/firebase-admin-client"
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, query, orderBy } from "firebase/firestore"
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage"
+import { compressImageToWebP } from "@/lib/image-compression"
 import {
   Dialog,
   DialogContent,
@@ -84,8 +85,9 @@ export default function PuntosPalermoManager() {
       const imagenPath = `puntos_palermo_catalogo/${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExtension}`
       const storageRef = ref(storage, imagenPath)
 
-      // Subir archivo a Firebase Storage
-      await uploadBytes(storageRef, imageFile)
+      // Comprimir a WebP y subir archivo a Firebase Storage
+      const optimizedImageFile = await compressImageToWebP(imageFile)
+      await uploadBytes(storageRef, optimizedImageFile)
 
       // Obtener la URL pública de descarga
       const imagenUrl = await getDownloadURL(storageRef)
@@ -150,7 +152,8 @@ export default function PuntosPalermoManager() {
         const fileExtension = editImageFile.name.split('.').pop() || 'jpg'
         const newPath = `puntos_palermo_catalogo/${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExtension}`
         const storageRef = ref(storage, newPath)
-        await uploadBytes(storageRef, editImageFile)
+        const optimizedEditFile = await compressImageToWebP(editImageFile)
+        await uploadBytes(storageRef, optimizedEditFile)
         imagenUrl = await getDownloadURL(storageRef)
 
         // Eliminar imagen anterior si existía

@@ -7,10 +7,10 @@
 
 import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
-import { functions } from '@/lib/firebase'
+import { adminFunctions as functions } from '@/lib/firebase-admin-client'
 import { httpsCallable } from 'firebase/functions'
 import { Plus, Edit, Trash2, MessageCircle, BarChart3, Settings, HelpCircle, CheckCircle, Clock, ChevronDown, ChevronUp } from 'lucide-react'
-import { useAuth } from '@/app/context/AuthContext'
+import { useAdminAuth } from '@/app/admin/context/AdminAuthContext'
 import { useRouter } from 'next/navigation'
 import { ChatbotModeSwitch } from './components/ChatbotModeSwitch'
 
@@ -28,7 +28,7 @@ interface Intent {
 
 export default function ChatbotAdminPage() {
   const router = useRouter()
-  const { user } = useAuth()
+  const { user } = useAdminAuth()
   const [intents, setIntents] = useState<Intent[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'intents' | 'metrics' | 'config' | 'questions'>('intents')
@@ -346,7 +346,7 @@ export default function ChatbotAdminPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="py-2">
         <p>Cargando...</p>
       </div>
     )

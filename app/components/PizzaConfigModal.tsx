@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { X, Plus, Minus, ShoppingCart } from "lucide-react"
 import Image from "next/image"
@@ -11,139 +11,14 @@ import { useCart } from "../context/CartContext"
 import { useFirestorePizzaConfig } from "../../hooks/useFirestorePizzaConfig"
 import { isPizzaMedianaAvailable } from "@/lib/pizza-size-utils"
 import { MAX_INGREDIENT_PORTIONS } from "@/lib/ingredient-portions"
-
-// Mapeo de nombres de pizzas a archivos de imagen (normalizados sin acentos)
-const imageMap: Record<string, string> = {
-  'chilena': 'chilena',
-  'bariloche': 'bariloche',
-  'buenos aires': 'buenos aires',
-  'cuyana': 'cuyana',
-  '4 estaciones': '4 estaciones',
-  'sevillana': 'sevillana',
-  'amalfitana': 'amalfitana',
-  'calabresa': 'calabresa',
-  'napolitana': 'napolitana',
-  'hawaiana': 'hawaiana',
-  'neuquen': 'neuquén',
-  'la rioja': 'la rioja',
-  'cordobesa': 'cordobesa',
-  'lujan': 'luján',
-  'veggie 1': 'veggie 1',
-  'veggie 2': 'veggie 2',
-  'recoleta': 'recoleta',
-  'entre rios': 'entre rios',
-  'centroamericana': 'centroamericana',
-  'messi': 'messi',
-  'de charly': 'de-charly',
-  'del pibe': 'del-pibe jpg',
-  'pepperoni cheese': 'pepperoni cheese',
-  'pesto margarita': 'pesto margarita',
-  'doble muzza': 'doble muzza',
-  'chicken bbq': 'chicken bbq',
-  '4 quesos': '4 quesos',
-}
-
-const normalizeText = (value: string): string =>
-  value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-
-const displayPizzaNameMap: Record<string, string> = {
-  'neuquen': 'Neuquén',
-  'lujan': 'Luján',
-  'entre rios': 'Entre Ríos'
-}
-
-const formatPizzaName = (name: string): string => {
-  const normalized = normalizeText(name)
-  return displayPizzaNameMap[normalized] || name
-}
-
-// Función helper para obtener la ruta correcta de la imagen de pizzas
-const getPizzaImagePath = (imagePath?: string, pizzaName?: string): string => {
-
-  // Si ya tiene una URL completa de Firebase Storage, usarla directamente
-  if (imagePath && imagePath.includes('firebasestorage.googleapis.com')) {
-    return imagePath
-  }
-  
-  const bucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'pizzeria-palermo-17f6d.appspot.com'
-
-  // Si ya tiene una ruta de imagen válida (empieza con /pizzas/) y NO es placeholder
-  if (imagePath && !imagePath.includes('placeholder') && !imagePath.startsWith('http')) {
-    const parts = imagePath.split('/').filter(Boolean);
-    if (parts.length >= 2) {
-      const folder = parts[0]; 
-      const fileName = parts.slice(1).join('/');
-      const url = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(folder)}%2F${encodeURIComponent(fileName)}?alt=media`;
-      return url;
-    }
-  }
-  
-  // Si es un placeholder o no tiene imagen, buscar por nombre de pizza
-  if (pizzaName) {
-    const cleanName = normalizeText(pizzaName)
-    const mappedName = imageMap[cleanName] || cleanName
-    const url = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/pizzas%2F${encodeURIComponent(mappedName + '.jpg')}?alt=media`;
-    return url;
-  }
-  
-  // Último recurso: usar fondo genérico de la Palermo en Storage
-  return "/pizzas/palermo.jpg"
-}
-
-function getExtraImagePath(itemName: string, imagePath?: string): string {
-
-  if (imagePath && imagePath.includes('firebasestorage.googleapis.com')) {
-    return imagePath
-  }
-  
-  const bucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'pizzeria-palermo-17f6d.appspot.com'
-  const lowerName = (itemName || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
-
-  if (imagePath && !imagePath.includes('placeholder') && !imagePath.startsWith('http')) {
-    if (imagePath.startsWith('/iconos/')) return imagePath;
-    const parts = imagePath.split('/').filter(Boolean);
-    if (parts.length >= 2) {
-      let folder = parts[0]; 
-      const fileName = parts.slice(1).join('/');
-      
-      const isBebidaFallback = lowerName.includes('sprite') || lowerName.includes('fanta') || lowerName.includes('jugo') || lowerName.includes('bebida') || lowerName.includes('lata') || lowerName.includes('botella');
-      const isAcompFallback = lowerName.includes('salsa') || lowerName.includes('empanada') || lowerName.includes('palo');
-      
-      if (isBebidaFallback) folder = 'bebidas';
-      else if (isAcompFallback) folder = 'acompañamientos';
-      
-      const url = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(folder)}%2F${encodeURIComponent(fileName)}?alt=media`;
-      return url;
-    }
-  }
-
-  // Fallback inteligente para nombres genéricos sin imagen
-  if (!imagePath || imagePath.includes('placeholder')) {
-    const isBebidaFallback = lowerName.includes('coca') || lowerName.includes('sprite') || lowerName.includes('fanta') || lowerName.includes('jugo') || lowerName.includes('bebida') || lowerName.includes('lata') || lowerName.includes('botella') || lowerName.includes('lipton');
-    const isAcompFallback = lowerName.includes('salsa') || lowerName.includes('empanada') || lowerName.includes('palo') || lowerName.includes('rollito') || lowerName.includes('gauchito') || lowerName.includes('canela');
-    
-    const cleanName = itemName.replace(/\s+/g, '_').toLowerCase();
-    
-    if (isBebidaFallback) {
-      const url = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/bebidas%2F${encodeURIComponent(cleanName + '.jpg')}?alt=media`;
-      return url;
-    } else if (isAcompFallback) {
-      const acompFile = lowerName.includes('gauchitos x24')
-        ? 'Gauchitosx24.webp'
-        : lowerName.includes('gauchito')
-          ? 'gauchitos.jpg'
-          : cleanName + '.jpg';
-      const url = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/acompa%C3%B1amientos%2F${encodeURIComponent(acompFile)}?alt=media`;
-      return url;
-    }
-  }
-
-  return imagePath || "/placeholder.svg?height=200&width=200"
-}
+import {
+  normalizeText,
+  formatPizzaName,
+  getPizzaImagePath,
+  getExtraImagePath,
+} from "./pizza-config/pizza-image-helpers"
+import { PizzaPrepOptions } from "./pizza-config/PizzaPrepOptions"
+import { PizzaConfigFooter } from "./pizza-config/PizzaConfigFooter"
 
 // Tipos
 interface Ingredient {
@@ -1316,70 +1191,25 @@ export default function PizzaConfigModal({
               )
             })}
 
-            <div>
-              <h3 className="font-semibold text-gray-800 mb-3">Opciones de Personalización</h3>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSinOregano(!sinOregano)}
-                  className={`px-3 py-1.5 text-xs rounded-md border transition-all cursor-pointer ${
-                    sinOregano
-                      ? 'bg-pink-600 text-white border-pink-600 font-semibold'
-                      : 'bg-white text-gray-700 border-gray-300 hover:border-pink-400'
-                  }`}
-                >
-                  Sin Orégano
-                </button>
-                
-                <button
-                  type="button"
-                  onClick={() => setSinQueso(!sinQueso)}
-                  className={`px-3 py-1.5 text-xs rounded-md border transition-all cursor-pointer ${
-                    sinQueso
-                      ? 'bg-pink-600 text-white border-pink-600 font-semibold'
-                      : 'bg-white text-gray-700 border-gray-300 hover:border-pink-400'
-                  }`}
-                >
-                  Sin Queso
-                </button>
-                
-                <button
-                  type="button"
-                  onClick={() => setSinSalsaTomate(!sinSalsaTomate)}
-                  className={`px-3 py-1.5 text-xs rounded-md border transition-all cursor-pointer ${
-                    sinSalsaTomate
-                      ? 'bg-pink-600 text-white border-pink-600 font-semibold'
-                      : 'bg-white text-gray-700 border-gray-300 hover:border-pink-400'
-                  }`}
-                >
-                  Sin Salsa Tomate
-                </button>
-              </div>
-            </div>
+            <PizzaPrepOptions
+              sinOregano={sinOregano}
+              sinQueso={sinQueso}
+              sinSalsaTomate={sinSalsaTomate}
+              onToggleOregano={() => setSinOregano(!sinOregano)}
+              onToggleQueso={() => setSinQueso(!sinQueso)}
+              onToggleSalsaTomate={() => setSinSalsaTomate(!sinSalsaTomate)}
+            />
             <div className="h-4"></div>
           </div>
         </div>
 
-        <div className="border-t bg-gray-50 p-4 flex-shrink-0">
-          <Button
-            onClick={handleSave}
-            disabled={isAdding || loading}
-            className="w-full bg-pink-600 hover:bg-pink-700 text-white font-bold py-3 rounded-lg text-base"
-          >
-            {isAdding ? (
-              "Guardando..."
-            ) : loading ? (
-              "Cargando datos..."
-            ) : (
-              <>
-                <ShoppingCart className="w-4 h-4 mr-2" />
-                {isEditing
-                  ? `Actualizar pedido $${currentTotal.toLocaleString()}`
-                  : `Agregar a mi pedido $${currentTotal.toLocaleString()}`}
-              </>
-            )}
-          </Button>
-        </div>
+        <PizzaConfigFooter
+          isAdding={isAdding}
+          loading={loading}
+          isEditing={isEditing}
+          currentTotal={currentTotal}
+          onSave={handleSave}
+        />
       </DialogContent>
     </Dialog>
   )

@@ -16,7 +16,7 @@ import {
   isPizzaFamiliarAvailable,
   isPizzaMedianaAvailable,
 } from "@/lib/pizza-size-utils"
-import { db } from "@/lib/firebase"
+import { adminDb as db } from "@/lib/firebase-admin-client"
 import { doc, updateDoc, getDoc } from "firebase/firestore"
 import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "firebase/storage"
 import { toast } from "@/hooks/use-toast"

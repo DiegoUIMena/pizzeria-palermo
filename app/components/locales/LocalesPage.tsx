@@ -4,14 +4,27 @@ import React, { useState, useEffect } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { MapPin, Star, Calendar, Clock, Snowflake, Sun, ChevronRight, ExternalLink } from "lucide-react"
+import { scrollToSection } from "@/lib/scroll-utils"
 
 export default function LocalesPage() {
-  const [selectedPhoto, setSelectedPhoto] = useState("/conocenos/local1.jpg")
+  const [selectedPhoto, setSelectedPhoto] = useState("/conocenos/local1.webp")
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#nuestro-local") {
+      const timer = setTimeout(() => {
+        scrollToSection("nuestro-local")
+        setTimeout(() => {
+          window.dispatchEvent(new Event("palermo:show-scroll-hint"))
+        }, 850)
+      }, 220)
+      return () => clearTimeout(timer)
+    }
+  }, [])
 
   const photos = [
-    "/conocenos/local1.jpg",
-    "/conocenos/local2.jpg",
-    "/conocenos/local3.jpg",
+    "/conocenos/local1.webp",
+    "/conocenos/local2.webp",
+    "/conocenos/local3.webp",
   ]
 
   // Efecto de Intersection Observer para animaciones al hacer scroll
@@ -44,9 +57,9 @@ export default function LocalesPage() {
       {/* 1. HERO SECTION (Banner Superior) */}
       <section className="relative w-full overflow-hidden select-none bg-[#111111]">
         <picture className="w-full h-auto block">
-          <source media="(max-width: 767px)" srcSet="/local_horarios/banner_inicio_movil.jpg" />
+          <source media="(max-width: 767px)" srcSet="/local_horarios/banner_inicio_movil.webp" />
           <img
-            src="/local_horarios/banner_inicio_desktop.jpg"
+            src="/local_horarios/banner_inicio_desktop.webp"
             alt="Hero Local y Horarios Pizzería Palermo"
             className="w-full h-auto object-cover min-h-[300px] sm:min-h-auto"
             loading="eager"
@@ -92,7 +105,7 @@ export default function LocalesPage() {
       </section>
 
       {/* 2. NUESTRO LOCAL */}
-      <section className="py-16 md:py-24 bg-white dark:bg-gray-950">
+      <section id="nuestro-local" className="py-16 md:py-24 bg-white dark:bg-gray-950">
         <div className="container mx-auto px-6 sm:px-12 lg:px-20">
 
           {/* Título de Sección */}
@@ -243,9 +256,20 @@ export default function LocalesPage() {
                     transform="scale(0.8) translate(40, -10)"
                   />
                 </svg>
-                <div className="w-32 h-32 rounded-full bg-pink-50 dark:bg-pink-950/20 flex items-center justify-center text-[#e21b70] shadow-md ml-4 flex-shrink-0">
-                  <MapPin className="w-16 h-16" />
-                </div>
+                <Link
+                  href="https://maps.app.goo.gl/G47JBTGr1KKpVJLY7"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Abrir ubicación de Pizzería Palermo en Google Maps"
+                  title="Abrir en Google Maps"
+                  className="w-36 h-36 sm:w-40 sm:h-40 rounded-full flex items-center justify-center ml-4 flex-shrink-0 transition-transform duration-300 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
+                >
+                  <img
+                    src="/iconos/maps.webp"
+                    alt="Abrir ubicación en Google Maps"
+                    className="w-full h-full object-contain drop-shadow-md"
+                  />
+                </Link>
               </div>
             </div>
 
@@ -253,7 +277,7 @@ export default function LocalesPage() {
             <div className="lg:col-span-8 flex flex-col items-center gap-6 animate-on-scroll fade-up-scroll" style={{ animationDelay: "150ms" }}>
               <div className="w-full rounded-2xl overflow-hidden shadow-md border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 p-2">
                 <img
-                  src="/local_horarios/mapa.jpg"
+                  src="/local_horarios/mapa.webp"
                   alt="Mapa de ubicación de Pizzería Palermo en Los Andes"
                   className="w-full h-auto object-cover rounded-xl"
                   loading="lazy"
@@ -430,9 +454,9 @@ export default function LocalesPage() {
       <section className="relative w-full overflow-hidden select-none bg-[#111111] animate-on-scroll fade-in-scroll md:-mb-2">
         <Link href="/">
           <picture className="w-full h-auto block cursor-pointer">
-            <source media="(max-width: 767px)" srcSet="/local_horarios/banner_final_movil.jpg" />
+            <source media="(max-width: 767px)" srcSet="/local_horarios/banner_final_movil.webp" />
             <img
-              src="/local_horarios/banner_final_desktop.jpg"
+              src="/local_horarios/banner_final_desktop.webp"
               alt="Footer local y horarios"
               className="w-full h-auto object-cover min-h-[160px] sm:min-h-auto hover:brightness-95 transition-all duration-300"
               loading="lazy"

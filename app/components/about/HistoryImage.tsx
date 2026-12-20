@@ -9,7 +9,7 @@ export default function HistoryImage() {
       <div className="relative w-full overflow-hidden rounded-2xl shadow-lg border border-gray-100 group transition-all duration-300 hover:shadow-xl">
         <div className="aspect-[16/10] w-full bg-gray-100">
           <img
-            src="/conocenos/local1.jpg"
+            src="/conocenos/local1.webp"
             alt="Local Palermo Pizzas Los Andes - Fachada Principal"
             className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
           />
@@ -22,7 +22,7 @@ export default function HistoryImage() {
         <div className="relative overflow-hidden rounded-xl shadow-md border border-gray-100 group transition-all duration-300 hover:shadow-lg">
           <div className="aspect-[16/10] w-full bg-gray-100">
             <img
-              src="/conocenos/local2.jpg"
+              src="/conocenos/local2.webp"
               alt="Local Palermo Pizzas Los Andes - Interior y Murales"
               className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
             />
@@ -33,7 +33,7 @@ export default function HistoryImage() {
         <div className="relative overflow-hidden rounded-xl shadow-md border border-gray-100 group transition-all duration-300 hover:shadow-lg">
           <div className="aspect-[16/10] w-full bg-gray-100">
             <img
-              src="/conocenos/local3.jpg"
+              src="/conocenos/local3.webp"
               alt="Local Palermo Pizzas Los Andes - Detalle de Fachada"
               className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
             />

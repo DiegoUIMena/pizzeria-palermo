@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/hooks/use-toast";
 import { AlertCircle, CheckCircle, RefreshCw } from "lucide-react";
-import { db } from "@/lib/firebase";
+import { adminDb as db } from "@/lib/firebase-admin-client";
 import { collection, getDocs, doc, updateDoc, query, where, orderBy } from "firebase/firestore";
 import { Ingredient } from "@/lib/inventory";
 import { validateInventoryForOrder, consumeInventoryForOrder, invalidateCache } from "@/lib/inventory-service";

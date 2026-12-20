@@ -1,6 +1,6 @@
 "use client";
 
-import { db } from '@/lib/firebase';
+import { adminDb as db } from '@/lib/firebase-admin-client';
 import { doc, getDoc, collection, query, where, getDocs, orderBy, limit } from 'firebase/firestore';
 import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";

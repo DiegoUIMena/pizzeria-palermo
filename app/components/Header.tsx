@@ -1,7 +1,8 @@
 "use client"
 import Link from "next/link"
 import Image from "next/image"
-import { Search, User, ShoppingCart, LogOut, ShoppingBag, UserCircle, Ticket } from "lucide-react"
+import { usePathname } from "next/navigation"
+import { Search, User, ShoppingCart, LogOut, ShoppingBag, UserCircle, Ticket, Menu, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { useCart } from "../context/CartContext"
@@ -13,16 +14,42 @@ import SleepingCat from "./SleepingCat"
 import { useBusinessHours } from "@/hooks/useBusinessHours"
 import { doc, onSnapshot } from "firebase/firestore"
 import { db } from "@/lib/firebase"
+import { scrollToSection } from "@/lib/scroll-utils"
 
 export default function Header() {
+  const pathname = usePathname()
   const { items } = useCart()
   const { isAuthenticated, user, logout } = useAuth()
   const { isOpen } = useBusinessHours()
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [isCartOpen, setIsCartOpen] = useState(false)
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [showCartHint, setShowCartHint] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
+  const navLinks = [
+    { href: "/#promo-section", matchPath: "/", label: "Menú" },
+    { href: "/armar-pizza-nueva", matchPath: "/armar-pizza-nueva", label: "Armar Pizza" },
+    { href: "/locales#nuestro-local", matchPath: "/locales", label: "Local" },
+    { href: "/contacto", matchPath: "/contacto", label: "Contacto" },
+    { href: "/preguntas-frecuentes", matchPath: "/preguntas-frecuentes", label: "FAQ" },
+  ]
+
+  const handleMenuClick = (e: React.MouseEvent<HTMLAnchorElement>, matchPath: string) => {
+    if (matchPath === "/" && pathname === "/") {
+      e.preventDefault()
+      scrollToSection("promo-section")
+      setTimeout(() => {
+        window.dispatchEvent(new Event("palermo:show-scroll-hint"))
+      }, 850)
+    } else if (matchPath === "/locales" && pathname === "/locales") {
+      e.preventDefault()
+      scrollToSection("nuestro-local")
+      setTimeout(() => {
+        window.dispatchEvent(new Event("palermo:show-scroll-hint"))
+      }, 850)
+    }
+  }
   const [mainNotice, setMainNotice] = useState<{ text: string; enabled: boolean }>({
     text: "",
     enabled: false,
@@ -143,12 +170,51 @@ export default function Header() {
               )}
             </div>
 
+            {/* Navegación principal visible en escritorio */}
+            <nav
+              aria-label="Navegación principal"
+              className="hidden lg:flex items-center gap-6 text-sm font-semibold text-gray-700"
+            >
+              {navLinks.map((link) => {
+                const isActive =
+                  link.matchPath === "/" ? pathname === "/" : Boolean(pathname?.startsWith(link.matchPath))
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    onClick={(e) => handleMenuClick(e, link.matchPath)}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 rounded px-1.5 py-1 ${
+                      isActive
+                        ? "text-pink-600 underline decoration-2 underline-offset-4"
+                        : "hover:text-pink-600"
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                )
+              })}
+            </nav>
+
             {/* Right Side Actions */}
-            <div className="flex items-center space-x-1.5 xs:space-x-2 sm:space-x-3">
+            <div className="flex items-center space-x-1.5 sm:space-x-3">
+              {/* Menú móvil/tablet (< 1024px) */}
+              <button
+                type="button"
+                onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+                aria-expanded={isMobileMenuOpen}
+                aria-label={isMobileMenuOpen ? "Cerrar menú de navegación" : "Abrir menú de navegación"}
+                className="lg:hidden flex items-center justify-center rounded-full w-[44px] h-[44px] text-gray-700 hover:bg-pink-50 hover:text-pink-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-1"
+                title="Menú"
+              >
+                {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              </button>
               {/* Search Button */}
               <button
+                type="button"
                 onClick={() => setIsSearchOpen(true)}
-                className={`user-icon-trigger relative flex items-center justify-center rounded-full focus:outline-none w-[36px] h-[36px] xs:w-[44px] xs:h-[44px] sm:w-[52px] sm:h-[52px] md:w-[57px] md:h-[57px] ${
+                aria-label="Buscar productos"
+                className={`user-icon-trigger relative flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-1 w-[44px] h-[44px] sm:w-[52px] sm:h-[52px] md:w-[57px] md:h-[57px] ${
                   isSearchOpen ? "is-active" : ""
                 }`}
                 title="Buscar"
@@ -166,7 +232,8 @@ export default function Header() {
               {isAuthenticated && (
                 <Link
                   href="/perfil/puntos"
-                  className="user-icon-trigger relative flex items-center justify-center rounded-full focus:outline-none w-[36px] h-[36px] xs:w-[44px] xs:h-[44px] sm:w-[52px] sm:h-[52px] md:w-[57px] md:h-[57px]"
+                  aria-label="Puntos Palermo"
+                  className="user-icon-trigger relative flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-1 w-[44px] h-[44px] sm:w-[52px] sm:h-[52px] md:w-[57px] md:h-[57px]"
                   title="Puntos Palermo"
                 >
                   <Image
@@ -187,7 +254,8 @@ export default function Header() {
                     onClick={() => setIsUserMenuOpen((prev) => !prev)}
                     aria-expanded={isUserMenuOpen}
                     aria-haspopup="menu"
-                    className={`user-icon-trigger relative flex items-center justify-center rounded-full focus:outline-none w-[36px] h-[36px] xs:w-[44px] xs:h-[44px] sm:w-[52px] sm:h-[52px] md:w-[57px] md:h-[57px] ${
+                    aria-label="Mi cuenta"
+                    className={`user-icon-trigger relative flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-1 w-[44px] h-[44px] sm:w-[52px] sm:h-[52px] md:w-[57px] md:h-[57px] ${
                       isUserMenuOpen ? "is-active" : ""
                     }`}
                     title="Mi Cuenta"
@@ -257,7 +325,8 @@ export default function Header() {
               ) : (
                 <Link
                   href="/auth"
-                  className="user-icon-trigger relative flex items-center justify-center rounded-full focus:outline-none w-[36px] h-[36px] xs:w-[44px] xs:h-[44px] sm:w-[52px] sm:h-[52px] md:w-[57px] md:h-[57px]"
+                  aria-label="Iniciar sesión o registrarse"
+                  className="user-icon-trigger relative flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-1 w-[44px] h-[44px] sm:w-[52px] sm:h-[52px] md:w-[57px] md:h-[57px]"
                   title="Iniciar sesión"
                 >
                   <Image
@@ -275,7 +344,7 @@ export default function Header() {
                 {showCartHint && itemCount > 0 && (
                   <div className="absolute right-full mr-2 top-1/2 -translate-y-1/2 z-50">
                     <div className="relative rounded-lg bg-pink-600 px-3 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg whitespace-nowrap animate-cart-hint-horizontal">
-                      Continua tu compra aqui
+                      Continúa tu compra aquí
                       <span className="absolute left-full top-1/2 -translate-y-1/2 h-0 w-0 border-t-[7px] border-b-[7px] border-l-[8px] border-t-transparent border-b-transparent border-l-pink-600" />
                     </div>
                   </div>
@@ -283,7 +352,8 @@ export default function Header() {
 
                 <Sheet open={isCartOpen} onOpenChange={setIsCartOpen}>
                   <SheetTrigger
-                    className={`user-icon-trigger relative flex items-center justify-center rounded-full focus:outline-none w-[36px] h-[36px] xs:w-[44px] xs:h-[44px] sm:w-[52px] sm:h-[52px] md:w-[57px] md:h-[57px] ${
+                    aria-label={`Carrito de compras (${itemCount} ${itemCount === 1 ? "producto" : "productos"})`}
+                    className={`user-icon-trigger relative flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-1 w-[44px] h-[44px] sm:w-[52px] sm:h-[52px] md:w-[57px] md:h-[57px] ${
                       itemCount > 0 ? "animate-pulse-glow" : ""
                     } ${isCartOpen ? "is-active" : ""}`}
                     title="Carrito de compras"
@@ -313,6 +383,43 @@ export default function Header() {
             </div>
           </div>
         </div>
+
+        {/* Panel desplegable flotante de navegación móvil/tablet (superpuesto con blur y animación sutil) */}
+        <nav
+          aria-label="Navegación móvil"
+          aria-hidden={!isMobileMenuOpen}
+          className={`lg:hidden absolute left-0 right-0 top-full z-50 border-t border-gray-200/70 bg-white/85 backdrop-blur-md px-4 py-3 shadow-xl transition-all duration-200 ease-out origin-top ${
+            isMobileMenuOpen
+              ? "opacity-100 translate-y-0 pointer-events-auto"
+              : "opacity-0 -translate-y-2 pointer-events-none"
+          }`}
+        >
+          <div className="flex flex-col space-y-1">
+            {navLinks.map((link) => {
+              const isActive =
+                link.matchPath === "/" ? pathname === "/" : Boolean(pathname?.startsWith(link.matchPath))
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  tabIndex={isMobileMenuOpen ? 0 : -1}
+                  onClick={(e) => {
+                    setIsMobileMenuOpen(false)
+                    handleMenuClick(e, link.matchPath)
+                  }}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                    isActive
+                      ? "bg-pink-50/90 text-pink-600"
+                      : "text-gray-800 hover:bg-white/70 hover:text-pink-600"
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              )
+            })}
+          </div>
+        </nav>
       </header>
 
       {/* Search Modal */}

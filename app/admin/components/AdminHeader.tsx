@@ -11,18 +11,18 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
-import { Home, ShoppingCart, Package, BarChart3, Settings, LogOut, User, MapPin, Moon, Sun, MessageCircle, Sliders, Sparkles, Mail, Store, ChevronDown, UserPlus } from "lucide-react"
+import { Home, ShoppingCart, Package, BarChart3, Settings, LogOut, User, MapPin, Moon, Sun, MessageCircle, Sliders, Sparkles, Mail, Store, ChevronDown, UserPlus, Volume2 } from "lucide-react"
 import { useTheme } from "next-themes"
 import { useEffect, useState, useRef } from 'react'
 import { httpsCallable } from "firebase/functions"
 import { collection, onSnapshot, query, where } from "firebase/firestore"
-import { functions, db } from "@/lib/firebase"
-import { useAuth } from "@/app/context/AuthContext"
+import { adminFunctions as functions, adminDb as db } from "@/lib/firebase-admin-client"
+import { useAdminAuth } from "@/app/admin/context/AdminAuthContext"
 import AdminUsersModal from "./AdminUsersModal"
 
 export default function AdminHeader() {
   const pathname = usePathname()
-  const { logout, user } = useAuth()
+  const { logout, user } = useAdminAuth()
   const { theme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
   useEffect(() => { setMounted(true) }, [])
@@ -50,6 +50,8 @@ export default function AdminHeader() {
 
   const [openUserMenu, setOpenUserMenu] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
+  const [openSettingsMenu, setOpenSettingsMenu] = useState(false)
+  const settingsMenuRef = useRef<HTMLDivElement>(null)
   const [isUsersModalOpen, setIsUsersModalOpen] = useState(false)
 
   // Cierre automático al hacer clic fuera de los menús desplegables
@@ -62,6 +64,9 @@ export default function AdminHeader() {
       if (userMenuRef.current && !userMenuRef.current.contains(target)) {
         setOpenUserMenu(false)
       }
+      if (settingsMenuRef.current && !settingsMenuRef.current.contains(target)) {
+        setOpenSettingsMenu(false)
+      }
     }
     document.addEventListener("mousedown", handleClickOutside)
     return () => document.removeEventListener("mousedown", handleClickOutside)
@@ -71,6 +76,7 @@ export default function AdminHeader() {
   useEffect(() => {
     setOpenInventario(false)
     setOpenUserMenu(false)
+    setOpenSettingsMenu(false)
   }, [pathname])
 
   // Escuchar en tiempo real los contactos pendientes (registrados o invitados)
@@ -129,7 +135,7 @@ export default function AdminHeader() {
   ]
 
   return (
-    <header className="bg-white dark:bg-gray-900 shadow-sm border-b border-gray-200 dark:border-gray-800">
+    <header className="w-full bg-white dark:bg-gray-900 shadow-sm border-b border-slate-200 dark:border-gray-800">
       {/* Estilos dedicados con !important para forzar posición y animación perfecta sin desfasaje por zoom */}
       <style dangerouslySetInnerHTML={{ __html: `
         @keyframes adminInventoryDropdownIn {
@@ -174,15 +180,15 @@ export default function AdminHeader() {
         }
       `}} />
 
-      <div className="container mx-auto px-4">
-        <div className="flex items-center justify-between h-16">
+      <div className="w-full px-6 sm:px-8 lg:px-10">
+        <div className="flex items-center justify-between gap-2 h-16">
           {/* Logo */}
-          <Link href="/admin" className="flex items-center space-x-2 shrink-0 mr-2 lg:mr-4">
-            <div className="bg-pink-600 text-white px-3 py-1 rounded font-bold text-lg">ADMIN PALERMO</div>
+          <Link href="/admin" className="flex items-center space-x-2 shrink-0">
+            <div className="bg-pink-600 text-white px-2.5 py-1 rounded font-bold text-sm xl:text-base whitespace-nowrap">ADMIN PALERMO</div>
           </Link>
 
           {/* Navigation */}
-          <nav className="hidden md:flex items-center space-x-1">
+          <nav className="hidden lg:flex flex-1 min-w-0 flex-nowrap items-center justify-evenly gap-1 px-2">
             {navigation.map((item) => {
               const Icon = item.icon
               
@@ -197,13 +203,13 @@ export default function AdminHeader() {
                       variant={isActive ? "default" : "ghost"}
                       size="sm"
                       onClick={() => setOpenInventario(prev => !prev)}
-                      className={`flex items-center space-x-1.5 px-2.5 xl:px-3 h-9 text-xs xl:text-sm font-medium ${
+                      className={`flex items-center space-x-1.5 px-2 xl:px-2.5 h-9 text-xs font-medium whitespace-nowrap ${
                         isActive
                           ? "bg-pink-600 text-white hover:bg-pink-700"
-                          : "text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800"
+                          : "text-slate-700 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-gray-800"
                       }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon className="!w-5 !h-5 shrink-0" />
                       <span>{item.name}</span>
                       <ChevronDown
                         className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
@@ -246,13 +252,13 @@ export default function AdminHeader() {
                   <Button
                     variant={isActive ? "default" : "ghost"}
                     size="sm"
-                    className={`flex items-center space-x-1.5 px-2.5 xl:px-3 h-9 text-xs xl:text-sm font-medium relative ${
+                    className={`flex items-center space-x-1.5 px-2 xl:px-2.5 h-9 text-xs font-medium whitespace-nowrap relative ${
                       isActive
                         ? "bg-pink-600 text-white hover:bg-pink-700"
-                        : "text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800"
+                        : "text-slate-700 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-gray-800"
                     }`}
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon className="!w-5 !h-5 shrink-0" />
                     <span>{item.name}</span>
                     {item.name === "Contacto" && pendingContactsCount > 0 && (
                       <span
@@ -269,7 +275,7 @@ export default function AdminHeader() {
           </nav>
 
           {/* Mobile Navigation */}
-          <div className="md:hidden">
+          <div className="lg:hidden">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm">
@@ -321,7 +327,7 @@ export default function AdminHeader() {
           </div>
 
           {/* Theme Button + User Menu (con adecuada separación y divisor vertical respecto a navegación) */}
-          <div className="flex items-center gap-2.5 ml-3 lg:ml-6 pl-3 lg:pl-6 border-l border-gray-200 dark:border-gray-800 shrink-0">
+          <div className="flex items-center gap-2 ml-2 lg:ml-3 pl-2 lg:pl-3 border-l border-gray-200 dark:border-gray-800 shrink-0">
             <Button
               variant="outline"
               size="icon"
@@ -336,12 +342,56 @@ export default function AdminHeader() {
                 {mounted ? (theme || 'light') : 'light'}
               </span>
             </Button>
+            {/* Menú de Configuración (Engranaje) */}
+            <div ref={settingsMenuRef} className="relative inline-block text-left">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => {
+                  setOpenSettingsMenu((prev) => !prev)
+                  setOpenUserMenu(false)
+                }}
+                className="rounded-full relative"
+                aria-label="Configuración"
+                title="Configuración"
+              >
+                <Settings className="w-4 h-4" />
+              </Button>
+
+              {openSettingsMenu && (
+                <div className="admin-user-dropdown bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-xl w-48 py-1.5 overflow-hidden">
+                  <div className="px-3.5 py-2 border-b border-gray-100 dark:border-gray-800">
+                    <p className="font-semibold text-xs text-gray-900 dark:text-gray-100">
+                      Configuración
+                    </p>
+                  </div>
+                  <div className="py-1">
+                    <Link
+                      href="/admin/configuracion/sonidos"
+                      onClick={() => setOpenSettingsMenu(false)}
+                      className={`w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium transition-colors text-left ${
+                        pathname === "/admin/configuracion/sonidos"
+                          ? "bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-400 font-semibold"
+                          : "text-gray-700 dark:text-gray-200 hover:bg-pink-50 dark:hover:bg-pink-950/30 hover:text-pink-600 dark:hover:text-pink-400"
+                      }`}
+                    >
+                      <Volume2 className="w-4 h-4 text-pink-500 shrink-0" />
+                      <span>Sonidos</span>
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Menú de Usuario relativo sin Portal descalibrado por zoom */}
             <div ref={userMenuRef} className="relative inline-block text-left">
               <Button
                 variant="outline"
                 size="icon"
-                onClick={() => setOpenUserMenu((prev) => !prev)}
+                onClick={() => {
+                  setOpenUserMenu((prev) => !prev)
+                  setOpenSettingsMenu(false)
+                }}
                 className="rounded-full relative"
                 aria-label="Menú de usuario"
               >

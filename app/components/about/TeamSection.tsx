@@ -7,21 +7,21 @@ export default function TeamSection() {
   const members = [
     {
       name: "Fran",
-      imagePath: "/conocenos/fran.jpg",
+      imagePath: "/conocenos/fran.webp",
       iconPath: "/conocenos/corona.svg",
       roles: ["Cocinero", "Sommelier", "Diseñador", "Artista"],
       description: "El alma creativa detrás de nuestras recetas y sabores únicos.",
     },
     {
       name: "Diego",
-      imagePath: "/conocenos/diego.jpg",
+      imagePath: "/conocenos/diego.webp",
       iconPath: "/conocenos/rayito.svg",
       roles: ["Analista Programador", "Desarrollo del sistema web", "Tecnología", "Automatización"],
       description: "El cerebro tecnológico que hace posible tu experiencia en nuestra web.",
     },
     {
       name: "Silvy",
-      imagePath: "/conocenos/silvy.jpg",
+      imagePath: "/conocenos/silvy.webp",
       iconPath: "/conocenos/corazon.svg",
       roles: ["Nuestra mascota", "Imagen de Palermo", "Estrella de marketing y redes sociales"],
       description: "La reina de la casa y la encargada de robarse todas las miradas.",

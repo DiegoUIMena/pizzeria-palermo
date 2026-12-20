@@ -7,17 +7,17 @@ import { ThemeProvider } from "@/components/theme-provider"
 import AdminHeader from "./components/AdminHeader"
 import { AlarmsProvider } from "./context/AlarmsContext"
 import GlobalOrderMonitor from "./components/GlobalOrderMonitor"
-import { useAuth } from "../context/AuthContext"
+import { AdminAuthProvider, useAdminAuth } from "./context/AdminAuthContext"
 import AdminLogin from "./components/AdminLogin"
 import { ShieldCheck, Loader2 } from "lucide-react"
 
-export default function AdminLayout({
+function AdminLayoutContent({
   children,
 }: {
   children: React.ReactNode
 }) {
   const router = useRouter()
-  const { user, isAuthenticated, isLoading } = useAuth()
+  const { user, isAuthenticated, isLoading } = useAdminAuth()
   const [isAuthorized, setIsAuthorized] = useState(false)
   const [isChecking, setIsChecking] = useState(true)
 
@@ -136,9 +136,23 @@ export default function AdminLayout({
           <AdminHeader />
           {/* Componente invisible que monitorea pedidos nuevos globalmente */}
           <GlobalOrderMonitor />
-          <main className="flex-1 p-4">{children}</main>
+          <main className="flex-1 w-full min-w-0 bg-slate-100/80 dark:bg-gray-950 py-6 overflow-x-hidden">
+            <div className="w-full px-6 sm:px-8 lg:px-10">{children}</div>
+          </main>
         </AlarmsProvider>
       </ThemeProvider>
     </div>
+  )
+}
+
+export default function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  return (
+    <AdminAuthProvider>
+      <AdminLayoutContent>{children}</AdminLayoutContent>
+    </AdminAuthProvider>
   )
 }

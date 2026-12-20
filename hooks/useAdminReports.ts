@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { listenToAllOrders, type Order } from '@/lib/orders'
 import { collection, getDocs, orderBy, query, limit } from 'firebase/firestore'
-import { db } from '@/lib/firebase'
+import { adminDb as db } from '@/lib/firebase-admin-client'
 import { listenIngredientes, type Ingrediente } from '@/lib/inventory'
 import { addDays, subDays, startOfDay, isWithinInterval, format, subWeeks, subMonths } from 'date-fns'
 import { es } from 'date-fns/locale'

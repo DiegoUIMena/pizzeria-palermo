@@ -10,6 +10,7 @@ import { ReactQueryProvider } from "./providers/ReactQueryProvider"
 import DeliveryZonesInitializer from "./components/DeliveryZonesInitializer"
 import { Toaster } from "@/components/ui/toaster"
 import { ClientComponents } from "./components/ClientComponents"
+import NavigationProgressBar from "./components/NavigationProgressBar"
 
 const inter = Inter({ subsets: ["latin"] })
 
@@ -32,6 +33,7 @@ export default function RootLayout({
           <FirebaseProvider>
             <AuthProvider>
               <CartProvider>
+                <NavigationProgressBar />
                 <ClientComponents />
                 <DeliveryZonesInitializer />
                 {children}

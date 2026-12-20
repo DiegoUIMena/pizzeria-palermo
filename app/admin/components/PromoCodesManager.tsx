@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { collection, onSnapshot, doc, updateDoc, setDoc, deleteDoc } from "firebase/firestore"
-import { db } from "@/lib/firebase"
+import { adminDb as db } from "@/lib/firebase-admin-client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Tag, X, Plus, Trash2 } from "lucide-react"

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useFormattedAdminOrders } from '@/hooks/useAdminOrders'
 import { useAlarms } from '../context/AlarmsContext'
 import { doc, updateDoc } from 'firebase/firestore'
-import { db } from '@/lib/firebase'
+import { adminDb as db } from '@/lib/firebase-admin-client'
 
 // Clave para almacenar los tiempos en localStorage
 const TIEMPOS_STORAGE_KEY = 'admin_pedidos_tiempos'
@@ -252,20 +252,11 @@ export default function GlobalOrderMonitor() {
     if (isLoading) return undefined
     
     const timer = setInterval(() => {
-      // Calcular el tiempo transcurrido desde el último tick (debería ser cercano a 1 segundo)
+      // Calcular el tiempo transcurrido desde el último tick (cercano a 1s, o mayor si la pestaña estuvo en segundo plano)
       const ahora = Date.now()
-      const delta = Math.floor((ahora - ultimoTickRef.current) / 1000)
+      const delta = Math.max(1, Math.floor((ahora - ultimoTickRef.current) / 1000))
       ultimoTickRef.current = ahora
-      
-      // Si pasaron más de 10 segundos, probablemente la pestaña estuvo inactiva
-      // En ese caso, recalcular los tiempos basados en la sincronización con Firebase
-      if (delta > 10) {
-        console.log(`[GLOBAL] Detectada inactividad de ${delta} segundos, recalculando tiempos...`)
-        // No necesitamos hacer nada aquí porque el efecto de sincronización con pedidos
-        // se encargará de recalcular los tiempos correctamente
-        return
-      }
-      
+
       setCuentasRegresivas(prev => {
         const newCuentas = { ...prev }
         let hasChanges = false
@@ -273,15 +264,20 @@ export default function GlobalOrderMonitor() {
         
         // Para cada pedido con cuenta regresiva
         for (const id in newCuentas) {
-          // Primero verificar si el pedido sigue activo (no está entregado ni cancelado)
+          // Primero verificar si el pedido sigue en preparación activa
           const pedido = pedidos.find(p => p.documentId === id)
           
-          // Si el pedido ya no existe o está entregado/cancelado/en camino, eliminarlo de las cuentas regresivas
-          if (!pedido || pedido.estado === "Entregado" || pedido.estado === "Cancelado" || pedido.estado === "En camino") {
+          // Si el pedido ya no existe o pasó a Pedido Listo / En camino / Entregado / Cancelado, detener cuenta regresiva
+          if (
+            !pedido ||
+            pedido.estado === "Pedido Listo" ||
+            pedido.estado === "En camino" ||
+            pedido.estado === "Entregado" ||
+            pedido.estado === "Cancelado"
+          ) {
             delete newCuentas[id]
             nuevosPocoTiempo.delete(id)
             hasChanges = true
-            console.log(`[GLOBAL] Eliminando pedido ${id} de cuentas regresivas por estar completado, cancelado o en camino`)
             continue
           }
           
@@ -345,7 +341,7 @@ export default function GlobalOrderMonitor() {
     }, 1000)
     
     return () => clearInterval(timer)
-  }, [isLoading, reproducirAlarmaTiempoAgotandose, pedidosConPocoTiempo, tiemposEstimados, guardarTiemposEnStorage])
+  }, [isLoading, pedidos, reproducirAlarmaTiempoAgotandose, pedidosConPocoTiempo, tiemposEstimados, guardarTiemposEnStorage])
 
   // Método para establecer tiempo estimado (exportado a través de window para que otras partes de la app lo usen)
   const establecerTiempoEstimado = useCallback(async (pedidoId: string, minutos: number) => {

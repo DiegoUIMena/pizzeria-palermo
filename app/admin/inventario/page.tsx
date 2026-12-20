@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import type React from "react"
 
@@ -18,7 +18,7 @@ import RecipeEditor from "./RecipeEditor"
 import AddPizzaModal from "./AddPizzaModal"
 import { useFirestorePizzaConfig } from '@/hooks/useFirestorePizzaConfig'
 import { getAgregadosConfig, saveAgregadosConfig } from "@/lib/agregados-config"
-import { db } from "@/lib/firebase"
+import { adminDb as db } from "@/lib/firebase-admin-client"
 import { doc, updateDoc, getDoc, setDoc } from "firebase/firestore"
 import { getFunctions, httpsCallable } from "firebase/functions"
 import { getReposicionPhone } from "@/lib/reposicion-config"
@@ -433,7 +433,7 @@ export default function AdminInventario() {
 
   const eliminarPizza = async (id: string) => {
     try {
-      const db = (await import('@/lib/firebase')).db
+      const db = (await import('@/lib/firebase-admin-client')).adminDb
       const { doc, deleteDoc } = await import('firebase/firestore')
       await deleteDoc(doc(db, 'items_menu', id))
       refreshData()
@@ -547,7 +547,7 @@ export default function AdminInventario() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="w-full">
         <main className="container mx-auto px-4 py-8">
           <div className="text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-pink-500 mx-auto mb-4"></div>
@@ -559,7 +559,7 @@ export default function AdminInventario() {
   }
 
   return (
-    <div className="min-h-screen bg-white dark:bg-gray-900">
+    <div className="w-full">
       <main className="container mx-auto px-4 py-8">
         <div className="mb-8">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">

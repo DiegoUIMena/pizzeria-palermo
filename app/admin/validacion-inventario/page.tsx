@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { collection, query, where, onSnapshot, orderBy, limit, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { adminDb as db } from "@/lib/firebase-admin-client";
 import { retryInventoryTransaction } from "@/lib/inventory-service";
 import { getDoc, doc } from "firebase/firestore";
 import { useRouter } from "next/navigation";

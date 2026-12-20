@@ -3281,6 +3281,160 @@ export const onOrderPaymentOrDeliveryPoints = onDocumentUpdated("orders/{orderId
   }
 });
 
+/**
+ * Valida y normaliza un RUT chileno (Módulo 11 + filtro de patrones falsos).
+ */
+function parseAndValidateChileanRut(rawRut: string): { cleanRut: string; formattedRut: string } | null {
+  const cleanRut = (rawRut || "").replace(/[^0-9kK]/g, "").toLowerCase();
+  if (cleanRut.length < 8 || cleanRut.length > 9) {
+    return null;
+  }
+
+  const cuerpo = cleanRut.slice(0, -1);
+  const dv = cleanRut.slice(-1);
+
+  if (!/^\d+$/.test(cuerpo)) {
+    return null;
+  }
+
+  const cuerpoNum = parseInt(cuerpo, 10);
+  if (isNaN(cuerpoNum) || cuerpoNum < 1000000 || cuerpoNum > 99999999) {
+    return null;
+  }
+
+  // Bloquear patrones obviamente falsos (ej: 11.111.111-1, 12.345.678-5)
+  if (/^(\d)\1+$/.test(cuerpo) || cuerpo === "12345678") {
+    return null;
+  }
+
+  let suma = 0;
+  let multiplo = 2;
+  for (let i = cuerpo.length - 1; i >= 0; i--) {
+    suma += parseInt(cuerpo[i], 10) * multiplo;
+    multiplo = multiplo === 7 ? 2 : multiplo + 1;
+  }
+
+  const dvEsperado = 11 - (suma % 11);
+  let dvCalculado = "0";
+  if (dvEsperado === 11) dvCalculado = "0";
+  else if (dvEsperado === 10) dvCalculado = "k";
+  else dvCalculado = dvEsperado.toString();
+
+  if (dv !== dvCalculado) {
+    return null;
+  }
+
+  const cuerpoFormat = cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const formattedRut = `${cuerpoFormat}-${dv}`;
+
+  return { cleanRut, formattedRut };
+}
+
+/**
+ * Activa la cuenta de Puntos Palermo de un usuario validando su RUT
+ * y garantizando de forma atómica que no esté registrado en otra cuenta.
+ */
+export const activarPuntosConRut = onCall(async (request) => {
+  if (!request.auth?.uid) {
+    throw new HttpsError(
+      "unauthenticated",
+      "Debes iniciar sesión para activar tu cuenta de Puntos Palermo."
+    );
+  }
+
+  const uid = request.auth.uid;
+  const rawRut = typeof request.data?.rut === "string" ? request.data.rut : "";
+  const parsed = parseAndValidateChileanRut(rawRut);
+
+  if (!parsed) {
+    throw new HttpsError(
+      "invalid-argument",
+      "El RUT ingresado no es válido. Por favor revisa el número e intenta nuevamente."
+    );
+  }
+
+  const { cleanRut, formattedRut } = parsed;
+  const db = admin.firestore();
+
+  // Verificar cuentas existentes que hayan guardado RUT antes de existir el índice ruts_registrados
+  const [existingByFormatted, existingByNormalized] = await Promise.all([
+    db.collection("users").where("rut", "==", formattedRut).limit(2).get(),
+    db.collection("users").where("rutNormalized", "==", cleanRut).limit(2).get(),
+  ]);
+
+  const conflictDoc =
+    existingByFormatted.docs.find((d) => d.id !== uid) ||
+    existingByNormalized.docs.find((d) => d.id !== uid);
+
+  if (conflictDoc) {
+    throw new HttpsError(
+      "already-exists",
+      "Este RUT ya está asociado a otra cuenta de Puntos Palermo."
+    );
+  }
+
+  const rutIndexRef = db.collection("ruts_registrados").doc(cleanRut);
+  const userRef = db.collection("users").doc(uid);
+
+  await db.runTransaction(async (tx) => {
+    const [rutSnap, userSnap] = await Promise.all([
+      tx.get(rutIndexRef),
+      tx.get(userRef),
+    ]);
+
+    if (rutSnap.exists) {
+      const ownerUid = rutSnap.data()?.uid;
+      if (ownerUid && ownerUid !== uid) {
+        throw new HttpsError(
+          "already-exists",
+          "Este RUT ya está asociado a otra cuenta de Puntos Palermo."
+        );
+      }
+    }
+
+    if (userSnap.exists) {
+      const existingUserRut = userSnap.data()?.rut;
+      const existingUserRutClean = existingUserRut
+        ? String(existingUserRut).replace(/[^0-9kK]/g, "").toLowerCase()
+        : "";
+      if (existingUserRutClean && existingUserRutClean !== cleanRut) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Tu cuenta ya tiene un RUT registrado."
+        );
+      }
+    }
+
+    tx.set(
+      rutIndexRef,
+      {
+        uid,
+        rut: formattedRut,
+        rutNormalized: cleanRut,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    tx.set(
+      userRef,
+      {
+        rut: formattedRut,
+        rutNormalized: cleanRut,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+  });
+
+  logger.info("activarPuntosConRut: Cuenta activada correctamente", { uid });
+
+  return {
+    success: true,
+    rut: formattedRut,
+  };
+});
+
 
 
 

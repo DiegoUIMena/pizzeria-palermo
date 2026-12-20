@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { collection, query, where, orderBy, limit, onSnapshot, doc, updateDoc } from "firebase/firestore"
-import { db } from "@/lib/firebase"
+import { adminDb as db } from "@/lib/firebase-admin-client"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { AlertTriangle, RefreshCw, CheckCircle2 } from "lucide-react"

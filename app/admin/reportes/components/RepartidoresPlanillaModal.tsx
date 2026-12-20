@@ -28,7 +28,7 @@ import {
 } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 import { httpsCallable } from "firebase/functions"
-import { functions } from "@/lib/firebase"
+import { adminFunctions as functions } from "@/lib/firebase-admin-client"
 import { getDeliveryDriverConfig, DeliveryDriverContact } from "@/lib/delivery-driver-config"
 import {
   getDriverSettlements,

@@ -29,7 +29,7 @@ export default function ValuesSection() {
 
   return (
     <section className="pt-16 pb-0 md:pt-24 md:pb-0 bg-white">
-      <div className="container mx-auto px-6 sm:px-12 lg:px-20">
+      <div className="container mx-auto px-6 sm:px-10 lg:px-12">
         
         {/* Título de la Sección */}
         <div className="flex flex-col items-center justify-center text-center mb-12 md:mb-16 animate-fade-in">
@@ -43,15 +43,15 @@ export default function ValuesSection() {
         </div>
 
         {/* Grid de Valores */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-10 items-stretch">
           {values.map((val, idx) => {
             const isLast = idx === values.length - 1
             return (
               <div
                 key={idx}
-                className={`w-full flex animate-fade-up
-                  ${!isLast ? "border-b border-gray-100 pb-6 md:pb-8 lg:pb-0 lg:border-b-0 lg:border-r lg:pr-6" : ""}
-                  ${idx === 1 ? "md:border-r-0 lg:border-r lg:pr-6" : ""}
+                className={`w-full min-w-0 flex animate-fade-up
+                  ${!isLast ? "border-b border-gray-100 pb-6 md:pb-8 lg:pb-0 lg:border-b-0 lg:border-r lg:pr-8" : ""}
+                  ${idx === 1 ? "md:border-r-0 lg:border-r lg:pr-8" : ""}
                 `}
                 style={{ animationDelay: `${idx * 100}ms` }}
               >

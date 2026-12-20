@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Printer, CheckCircle2 } from "lucide-react"
-import { formatComandaItemName, formatComandaHalfLabel } from "@/lib/comanda-format"
+import { formatComandaItemName, formatComandaHalfLabel, formatComandaHalfAdjustments } from "@/lib/comanda-format"
 import { formatIngredientsList } from "@/lib/ingredient-portions"
 
 export function getSpecialOrderNote(notas?: string): string {
@@ -301,12 +301,14 @@ export default function ComandaModal({ open, onOpenChange, pedido }: ComandaModa
                   if (half1Extras.length) {
                     half1Extras.forEach((ex: string) => detalles.push(`+ ${ex}`))
                   }
+                  formatComandaHalfAdjustments(item.half1).forEach((adj) => detalles.push(adj))
 
                   detalles.push('\u00A0')
                   detalles.push(formatComandaHalfLabel(2, item.half2?.variety || item.pizza2))
                   if (half2Extras.length) {
                     half2Extras.forEach((ex: string) => detalles.push(`+ ${ex}`))
                   }
+                  formatComandaHalfAdjustments(item.half2).forEach((adj) => detalles.push(adj))
 
                   const h1Raw = [...(item.half1?.simpleIngredients || []), ...(item.half1?.premiumIngredients || [])]
                   const h2Raw = [...(item.half2?.simpleIngredients || []), ...(item.half2?.premiumIngredients || [])]
