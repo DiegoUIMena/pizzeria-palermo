@@ -99,18 +99,21 @@ const currencyRound = (v: number) => Math.round(v)
 
 // Validar si una orden está efectivamente pagada (excluye cancelados, rechazados, fallidos y pendientes)
 export const isOrderPaid = (o: Order): boolean => {
-  // 1. Excluir pedidos cancelados y pagos rechazados
+  // 1. Excluir pedidos cancelados, pagos rechazados, fallidos y reembolsados
   if (o.estado === "Cancelado" || o.estado === "Pago Rechazado") return false
   if ((o as any).paymentStatus === "cancelled" || (o as any).paymentStatus === "failed" || (o as any).paymentStatus === "refunded") return false
   if (o.webpay?.status === "rejected") return false
 
-  // 2. Excluir pedidos pendientes de pago
-  if (o.paymentStatus === "pending" || o.estado === "Pago Pendiente" || o.metodoPago === "Por Pagar") return false
+  // 2. Excluir pedidos en standby de efectivo delivery o explícitamente en Pago Pendiente
+  if ((o as any).deliveryCashPending === true || o.estado === "Pago Pendiente") return false
 
-  // 3. Pagado confirmado
+  // 3. Pagado confirmado (prioridad sobre metodoPago === "Por Pagar" en pedidos ya cobrados)
   if (o.paymentStatus === "paid") return true
 
-  // 4. Pedidos presenciales o efectivo ya entregados
+  // 4. Excluir pedidos pendientes de pago no confirmados
+  if (o.paymentStatus === "pending" || o.metodoPago === "Por Pagar") return false
+
+  // 5. Pedidos históricos ya entregados sin paymentStatus explícito (Efectivo, Transferencia, Webpay)
   if (o.estado === "Entregado") return true
 
   return false

@@ -751,8 +751,7 @@ function subscribeToSharedAllOrders(callback: (orders: Order[]) => void): () => 
   if (!sharedAllOrdersUnsubscribe) {
     const sharedQuery = query(
       collection(adminDb, 'orders'),
-      orderBy('timestamps.created', 'desc'),
-      limit(200)
+      orderBy('timestamps.created', 'desc')
     )
 
     sharedAllOrdersUnsubscribe = onSnapshot(sharedQuery, (querySnapshot) => {

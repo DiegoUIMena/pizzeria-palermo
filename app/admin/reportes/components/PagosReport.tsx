@@ -258,22 +258,20 @@ export const isOrderPaid = (order: ExtendedOrder): boolean => {
   if (order.paymentStatus === "failed" || order.paymentStatus === "refunded" || order.webpay?.status === "rejected") {
     return false;
   }
-  // 3. Excluir pedidos pendientes de pago (incluye delivery efectivo en standby)
-  if (
-    order.deliveryCashPending === true ||
-    order.paymentStatus === "pending" ||
-    order.estado === "Pago Pendiente" ||
-    order.metodoPago === "Por Pagar"
-  ) {
+  // 3. Excluir delivery efectivo en standby o pedidos en estado Pago Pendiente
+  if (order.deliveryCashPending === true || order.estado === "Pago Pendiente") {
     return false;
   }
-  // 4. Si el pago fue confirmado como paid
+  // 4. Si el pago fue confirmado como paid (prioridad sobre metodoPago === "Por Pagar" en pedidos ya cobrados)
   if (order.paymentStatus === "paid") {
     return true;
   }
-  // 5. Pedidos presenciales o en efectivo ya entregados
-  const cat = getMetodoCategoria(order.metodoPago);
-  if (cat === "efectivo" && order.estado === "Entregado") {
+  // 5. Excluir pedidos pendientes de pago no confirmados
+  if (order.paymentStatus === "pending" || order.metodoPago === "Por Pagar") {
+    return false;
+  }
+  // 6. Pedidos históricos ya entregados sin paymentStatus explícito (Efectivo, Transferencia, Webpay)
+  if (order.estado === "Entregado") {
     return true;
   }
   return false;
