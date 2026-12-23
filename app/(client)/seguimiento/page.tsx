@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
+import { useSearchParams, useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -87,6 +87,7 @@ function getStatusColor(status: FormattedOrder["status"]) {
 
 function SeguimientoContent() {
   const searchParams = useSearchParams()
+  const router = useRouter()
   const requestedOrderId = searchParams.get("id")
   const { user, isAuthenticated, isLoading: authLoading } = useAuth()
   const { orders, isLoading, error } = useFormattedOrders(user?.id)
@@ -216,6 +217,25 @@ function SeguimientoContent() {
     }
   }, [needSoundFallback, activeOrder, playedSound])
 
+  const [deliveredRedirectCountdown, setDeliveredRedirectCountdown] = useState<number>(6)
+  const isDeliveredOrder = activeOrder ? normalizeStatus(activeOrder.status) === "entregado" : false
+
+  useEffect(() => {
+    if (!isDeliveredOrder) return
+    setDeliveredRedirectCountdown(6)
+    const interval = setInterval(() => {
+      setDeliveredRedirectCountdown((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval)
+          router.push("/")
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [isDeliveredOrder, router])
+
   const tracking = activeOrder ? getTrackingSteps(activeOrder) : null
 
   return (
@@ -285,8 +305,11 @@ function SeguimientoContent() {
                   <div className='mt-8 p-6 bg-green-50 rounded-2xl border-2 border-green-300 text-center animate-in fade-in slide-in-from-bottom-4 duration-700'>
                     <div className='text-5xl mb-3'>🎉</div>
                     <h3 className='text-xl font-bold text-green-800 mb-2'>¡Pedido Entregado!</h3>
-                    <p className='text-base text-green-700 font-medium mb-4'>
+                    <p className='text-base text-green-700 font-medium mb-2'>
                       Gracias por tu compra en Pizzería Palermo. ¡Que lo disfrutes!
+                    </p>
+                    <p className='text-xs text-green-600 mb-4'>
+                      Volviendo al inicio en {deliveredRedirectCountdown} segundos...
                     </p>
                     <Link href='/'>
                       <Button className='bg-pink-600 hover:bg-pink-700 text-white'>

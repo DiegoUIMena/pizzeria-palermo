@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, useCallback, useState, useEffect, useRef } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,8 @@ interface GuestOrder {
   createdAt: string | null
   confirmedAt?: string | null
   inventoryStatus?: string
+  tiempoEstimado?: string | null
+  tiempoEstimadoMinutos?: number | null
 }
 
 const getGuestOrderTracking = httpsCallable(functions, 'getGuestOrderTracking')
@@ -123,6 +125,7 @@ function formatDateTime(value?: string | null): string {
 
 function SeguimientoPedidoGuestContent() {
   const searchParams = useSearchParams()
+  const router = useRouter()
   const [orders, setOrders] = useState<GuestOrder[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>('')
@@ -471,6 +474,25 @@ function SeguimientoPedidoGuestContent() {
     }
   }, [needSoundFallback, activeOrder, playedSound])
 
+  const [deliveredRedirectCountdown, setDeliveredRedirectCountdown] = useState<number>(6)
+
+  useEffect(() => {
+    if (!searched || activeOrderNormalizedStatus !== 'entregado') return
+    setDeliveredRedirectCountdown(6)
+    const interval = setInterval(() => {
+      setDeliveredRedirectCountdown((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval)
+          clearGuestOrderSession()
+          router.push('/')
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [searched, activeOrderNormalizedStatus, router])
+
   return (
     <div className='min-h-screen bg-gray-50'>
       <div className='container mx-auto px-4 py-8'>
@@ -557,12 +579,31 @@ function SeguimientoPedidoGuestContent() {
 
                     return (
                       <div className='space-y-5'>
-                        <div className='flex flex-wrap items-end justify-between gap-3'>
+                        <div className='flex flex-col md:flex-row md:items-center md:justify-between gap-4'>
                           <div>
                             <p className='text-xs uppercase tracking-wider text-gray-500'>Pedido {activeOrder.orderNumber}</p>
                             <p className='text-lg font-extrabold text-pink-700'>{activeOrder.estado}</p>
                           </div>
-                          <p className='text-sm text-gray-600'>Total ${activeOrder.total?.toLocaleString()}</p>
+
+                          {activeOrder.tiempoEstimado && !isOrderFinalized && (
+                            <div className='flex items-center gap-3 bg-pink-50 border-2 border-pink-300 rounded-xl px-4 py-2.5 shadow-sm md:mx-auto'>
+                              <div className='flex h-10 w-10 items-center justify-center rounded-full bg-pink-600 text-white flex-shrink-0'>
+                                <Clock className='w-5 h-5' />
+                              </div>
+                              <div>
+                                <p className='text-[11px] uppercase tracking-wider font-semibold text-pink-600'>
+                                  Tiempo estimado
+                                </p>
+                                <p className='text-lg sm:text-xl font-extrabold text-pink-800 leading-tight'>
+                                  {String(activeOrder.tiempoEstimado).replace(/\s*\([^)]*\)\s*/g, '').trim()}
+                                </p>
+                              </div>
+                            </div>
+                          )}
+
+                          <p className='text-sm font-semibold text-gray-700 md:text-right'>
+                            Total ${activeOrder.total?.toLocaleString()}
+                          </p>
                         </div>
 
                         {!isCancelled ? (
@@ -617,8 +658,11 @@ function SeguimientoPedidoGuestContent() {
                             <div className='mt-8 p-6 bg-green-50 rounded-2xl border-2 border-green-300 text-center animate-in fade-in slide-in-from-bottom-4 duration-700'>
                               <div className='text-5xl mb-3'>🎉</div>
                               <h3 className='text-xl font-bold text-green-800 mb-2'>¡Pedido Entregado!</h3>
-                              <p className='text-base text-green-700 font-medium mb-4'>
+                              <p className='text-base text-green-700 font-medium mb-2'>
                                 Gracias por tu compra en Pizzería Palermo. ¡Que lo disfrutes!
+                              </p>
+                              <p className='text-xs text-green-600 mb-4'>
+                                Volviendo al inicio en {deliveredRedirectCountdown} segundos...
                               </p>
                               <Link href='/'>
                                 <Button className='bg-pink-600 hover:bg-pink-700 text-white'>

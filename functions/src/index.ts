@@ -1365,6 +1365,8 @@ export const getGuestOrderTracking = onCall(async (request) => {
     createdAt: order?.timestamps?.created || null,
     confirmedAt: order?.paymentDetailsData?.confirmedAt || null,
     inventoryStatus: order?.inventoryStatus || null,
+    tiempoEstimado: order?.tiempoEstimado || null,
+    tiempoEstimadoMinutos: order?.tiempoEstimadoMinutos || null,
   });
 
   // MODO 1 (PRINCIPAL Y AISLADO): Seguimiento por orderId + accessToken criptográfico único del pedido
@@ -1462,10 +1464,21 @@ export const getGuestOrderTracking = onCall(async (request) => {
     .limit(25)
     .get();
 
+  const twoHoursAgoMs = Date.now() - 2 * 60 * 60 * 1000;
   const orders = ordersSnapshot.docs
     .map((doc) => ({id: doc.id, ...doc.data()} as any))
     .filter((order) => normalizePhoneForLookup(order?.cliente?.telefono) === lookupPhone)
-    .filter((order) => ACTIVE_GUEST_TRACKING_STATUSES.has(String(order?.estado || "")))
+    .filter((order) => {
+      const estado = String(order?.estado || "");
+      if (ACTIVE_GUEST_TRACKING_STATUSES.has(estado)) return true;
+      // Permitir mostrar pedidos "Entregado" recientes (últimas 2h) para que el cliente vea el mensaje de agradecimiento
+      if (estado === "Entregado") {
+        const deliveredAt = order?.timestamps?.delivered || order?.timestamps?.updated || order?.timestamps?.created;
+        const tsMs = deliveredAt?.toMillis ? deliveredAt.toMillis() : Date.parse(String(deliveredAt || ""));
+        return !Number.isNaN(tsMs) && tsMs >= twoHoursAgoMs;
+      }
+      return false;
+    })
     .sort((a, b) => {
       const aTime = Date.parse(String(a?.timestamps?.created || "")) || 0;
       const bTime = Date.parse(String(b?.timestamps?.created || "")) || 0;
@@ -2250,9 +2263,9 @@ export const verifyKhipuPayment = onCall(async (request) => {
 // FUNCTION: Cancelar Transacción Khipu (Abortada por el usuario)
 // ==================================================
 export const cancelKhipuTransaction = onCall(async (request) => {
-  const { paymentId, orderId } = request.data;
+  const { paymentId, orderId, guestAccessToken } = request.data;
 
-  logger.info("cancelKhipuTransaction called", { paymentId, orderId });
+  logger.info("cancelKhipuTransaction called", { paymentId, orderId, hasGuestToken: Boolean(guestAccessToken) });
 
   if (!orderId) {
     throw new HttpsError("invalid-argument", "orderId es requerido");
@@ -2285,7 +2298,23 @@ export const cancelKhipuTransaction = onCall(async (request) => {
         Boolean(request.auth?.uid) &&
         orderData?.userId === request.auth?.uid;
 
-      if (!isMatchingPayment && !isOrderOwner) {
+      let isMatchingGuestToken = false;
+      const storedGuestHash = orderData?.guestCheckout?.accessTokenHash;
+      if (
+        typeof guestAccessToken === "string" &&
+        guestAccessToken.trim().length >= 32 &&
+        typeof storedGuestHash === "string" &&
+        storedGuestHash.length > 0
+      ) {
+        const receivedHash = hashGuestAccessToken(guestAccessToken.trim());
+        const storedBuf = Buffer.from(storedGuestHash, "hex");
+        const receivedBuf = Buffer.from(receivedHash, "hex");
+        if (storedBuf.length === receivedBuf.length && crypto.timingSafeEqual(storedBuf, receivedBuf)) {
+          isMatchingGuestToken = true;
+        }
+      }
+
+      if (!isMatchingPayment && !isOrderOwner && !isMatchingGuestToken) {
         logger.warn("Intento no autorizado de cancelar pedido Khipu", {
           orderId,
           hasPaymentId: Boolean(paymentId),

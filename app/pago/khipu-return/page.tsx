@@ -4,8 +4,8 @@ import { useEffect, useState, useRef, Suspense } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { CheckCircle, XCircle, Loader2, ArrowRightCircle } from "lucide-react"
-import { functions, db } from "@/lib/firebase"
+import { CheckCircle, XCircle, Loader2, Clock, RefreshCw } from "lucide-react"
+import { functions, db, auth } from "@/lib/firebase"
 import { httpsCallable } from "firebase/functions"
 import { doc, onSnapshot } from "firebase/firestore"
 import Link from "next/link"
@@ -17,9 +17,13 @@ function KhipuReturnContent() {
   const [statusMessage, setStatusMessage] = useState("Esperando confirmación de la transferencia...")
   const [result, setResult] = useState<any>(null)
   const [error, setError] = useState<string | null>(null)
+  const [timedOut, setTimedOut] = useState(false)
+  const [isCancelling, setIsCancelling] = useState(false)
+  const [retryTrigger, setRetryTrigger] = useState(0)
   const [countdown, setCountdown] = useState(5)
   
   const hasTriggeredVerification = useRef(false)
+  const isFinishedRef = useRef(false)
   const unsubscribeRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -96,6 +100,7 @@ function KhipuReturnContent() {
           console.log(`%c✅ [T+${elapsed}ms] PAGO CONFIRMADO por Polling Khipu. Mostrando pantalla verde.`, "color: green; font-weight: bold; font-size: 14px")
           console.timeEnd("⏱️ Khipu: tiempo total hasta confirmación")
           
+          isFinishedRef.current = true
           setResult({
             success: true,
             amount: data.amount,
@@ -153,8 +158,9 @@ function KhipuReturnContent() {
     }
 
 
-    // 1. Establecer listener en tiempo real de Firestore sobre la orden para detectar cuando pase a 'paid' o 'failed'
-    if (localOrderId) {
+    // 1. Establecer listener en tiempo real de Firestore SOLO si el usuario está autenticado
+    // (los clientes invitados no tienen permiso de lectura directa en 'orders' y usan el polling seguro a verifyKhipuPayment)
+    if (localOrderId && auth.currentUser) {
       const orderDocRef = doc(db, "orders", localOrderId)
       
       unsubscribeRef.current = onSnapshot(orderDocRef, (docSnap) => {
@@ -174,7 +180,8 @@ function KhipuReturnContent() {
             console.log(`%c✅ [T+${elapsed}ms] PAGO CONFIRMADO por Firestore. Mostrando pantalla verde.`, "color: green; font-weight: bold; font-size: 14px")
             console.timeEnd("⏱️ Khipu: tiempo total hasta confirmación")
             // El pago fue aprobado y procesado exitosamente por el backend
-            setResult({
+            isFinishedRef.current = true
+          setResult({
               success: true,
               amount: orderData.total,
               orderNumber: orderData.orderNumber,
@@ -232,19 +239,23 @@ function KhipuReturnContent() {
       startPolling(paymentId)
     }
 
-    // 3. Tras 75 segundos sin respuesta, redirigimos directamente al inicio
+    // 3. Tras 120 segundos sin confirmación, mostrar pantalla de espera/acción en vez de redirigir en silencio
     const timeoutId = setTimeout(() => {
-      if (loading) {
+      if (!isFinishedRef.current) {
         const elapsed = Date.now() - startTime
-        console.log(`%c⚠️ [T+${elapsed}ms] TIMEOUT de 75s alcanzado. Redirigiendo al inicio...`, "color: red; font-weight: bold")
-        // Detener polling activo
+        console.log(`%c⚠️ [T+${elapsed}ms] TIMEOUT de 120s alcanzado. Mostrando opciones al usuario.`, "color: orange; font-weight: bold")
         if (pollingIntervalRef.current) {
           clearInterval(pollingIntervalRef.current)
           pollingIntervalRef.current = null
         }
-        router.push("/")
+        if (unsubscribeRef.current) {
+          unsubscribeRef.current()
+          unsubscribeRef.current = null
+        }
+        setTimedOut(true)
+        setLoading(false)
       }
-    }, 75000)
+    }, 120000)
 
     return () => {
       if (timeoutId) clearTimeout(timeoutId)
@@ -253,7 +264,43 @@ function KhipuReturnContent() {
         unsubscribeRef.current()
       }
     }
-  }, [searchParams, router])
+  }, [searchParams, router, retryTrigger])
+
+  const handleRetryVerification = () => {
+    hasTriggeredVerification.current = false
+    isFinishedRef.current = false
+    setTimedOut(false)
+    setError(null)
+    setLoading(true)
+    setStatusMessage("Consultando nuevamente el estado de tu transferencia en Khipu...")
+    setRetryTrigger((prev) => prev + 1)
+  }
+
+  const handleCancelPendingOrder = async () => {
+    setIsCancelling(true)
+    const paymentId = searchParams.get("paymentId") ||
+                      searchParams.get("payment_id") ||
+                      searchParams.get("khipuPaymentId") ||
+                      localStorage.getItem("pendingPaymentId")
+    const localOrderId = localStorage.getItem("pendingOrderId")
+
+    try {
+      if (localOrderId) {
+        const cancelKhipuFunction = httpsCallable(functions, "cancelKhipuTransaction")
+        await cancelKhipuFunction({ orderId: localOrderId, paymentId })
+      }
+    } catch (err) {
+      console.error("Khipu Return: Error al cancelar pedido pendiente:", err)
+    } finally {
+      localStorage.removeItem("pendingOrderId")
+      localStorage.removeItem("pendingOrderNumber")
+      localStorage.removeItem("pendingPaymentProvider")
+      localStorage.removeItem("pendingPaymentId")
+      localStorage.removeItem("guestTrackingData")
+      sessionStorage.removeItem("guestOrderSession")
+      router.push("/")
+    }
+  }
 
   if (loading) {
     return (
@@ -284,9 +331,59 @@ function KhipuReturnContent() {
     )
   }
 
-  // Si no está cargando, ni tiene error, ni tiene resultado (caso timeout intermedio antes de redirigir)
+  if (timedOut && !result) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+        <Card className="w-full max-w-md border-amber-200 shadow-lg">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-amber-700">
+              <Clock className="w-6 h-6" />
+              Transferencia aún en verificación
+            </CardTitle>
+            <CardDescription>
+              Khipu / tu banco todavía no ha confirmado este pago.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-gray-600 text-sm leading-relaxed">
+              Si ya realizaste la transferencia en tu banco, puede demorar unos minutos adicionales en confirmarse. Puedes volver a verificar ahora.
+            </p>
+            <p className="text-gray-500 text-xs leading-relaxed">
+              Si no completaste la transferencia (no se descontó de tu cuenta), puedes cancelar este pedido pendiente y volver al menú.
+            </p>
+            <div className="flex flex-col gap-2.5 pt-1">
+              <Button
+                onClick={handleRetryVerification}
+                disabled={isCancelling}
+                className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+              >
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Volver a verificar pago
+              </Button>
+              <Button
+                onClick={handleCancelPendingOrder}
+                disabled={isCancelling}
+                variant="outline"
+                className="w-full text-red-600 border-red-200 hover:bg-red-50"
+              >
+                {isCancelling ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Cancelando pedido...
+                  </>
+                ) : (
+                  "Cancelar pedido y volver al menú"
+                )}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  // Si no está cargando, ni tiene error, ni tiene resultado
   if (!loading && !error && !result) {
-    router.push("/")
     return null
   }
 

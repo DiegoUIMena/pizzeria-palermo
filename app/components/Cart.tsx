@@ -2256,8 +2256,19 @@ const Cart = ({ onClose }: CartProps) => {
         preferenceId={mpPendingOrder.preferenceId}
         errorMessage={mpPaymentError}
         onBack={() => {
+          const pendingToCancel = mpPendingOrder
           setMpPaymentError(null)
+          setMpPendingOrder(null)
           setCurrentView("payment")
+          if (pendingToCancel?.id) {
+            const cancelFn = httpsCallable(functions, "cancelKhipuTransaction")
+            cancelFn({
+              orderId: pendingToCancel.id,
+              guestAccessToken: pendingToCancel.guestAccessToken,
+            }).catch((err) => {
+              console.warn("No se pudo cancelar orden pendiente de Mercado Pago al volver:", err)
+            })
+          }
         }}
         onSubmitPayment={handleMercadoPagoBrickSubmit}
       />

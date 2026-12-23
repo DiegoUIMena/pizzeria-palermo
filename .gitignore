@@ -86,6 +86,8 @@ yarn-error.log*
 
 # Firebase
 serviceAccountKey.json
+serviceAccountKey-*.json
+auth-dev.json
 firebase-debug.log
 firestore-debug.log
 ui-debug.log

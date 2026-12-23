@@ -844,7 +844,7 @@ export default function PedidosPage() {
                                   <div>
                                     <span className="font-medium">
                                       {order.hasEstimatedTime && order.estimatedTime
-                                        ? `Tiempo de preparación estimado: ${order.estimatedTime}`
+                                        ? `Tiempo de preparación estimado: ${String(order.estimatedTime).replace(/\s*\([^)]*\)\s*/g, "").trim()}`
                                         : "Tu pedido está pendiente de confirmación"}
                                     </span>
                                   </div>
@@ -853,7 +853,7 @@ export default function PedidosPage() {
                                   <div>
                                     <span className="font-medium">
                                       {order.hasEstimatedTime && order.estimatedTime
-                                        ? `Tiempo estimado de preparación: ${order.estimatedTime}`
+                                        ? `Tiempo estimado de preparación: ${String(order.estimatedTime).replace(/\s*\([^)]*\)\s*/g, "").trim()}`
                                         : "Tu pedido se está preparando"}
                                     </span>
                                   </div>
@@ -862,7 +862,7 @@ export default function PedidosPage() {
                                   <div>
                                     <span className="font-medium">
                                       {order.hasEstimatedTime && order.estimatedTime
-                                        ? `Tiempo estimado de entrega: ${order.estimatedTime}`
+                                        ? `Tiempo estimado de entrega: ${String(order.estimatedTime).replace(/\s*\([^)]*\)\s*/g, "").trim()}`
                                         : "Tu pedido está en camino"}
                                     </span>
                                   </div>

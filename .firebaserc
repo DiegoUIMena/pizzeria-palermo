@@ -5,6 +5,21 @@
     "production": "palermo-pizzas-prod",
     "test": "pizzeria-palermo-test-20260401"
   },
-  "targets": {},
+  "targets": {
+    "pizzeria-palermo-17f6d": {
+      "hosting": {
+        "app": [
+          "pizzeria-palermo-17f6d"
+        ]
+      }
+    },
+    "palermo-pizzas-prod": {
+      "hosting": {
+        "app": [
+          "palermo-pizzas"
+        ]
+      }
+    }
+  },
   "etags": {}
 }
