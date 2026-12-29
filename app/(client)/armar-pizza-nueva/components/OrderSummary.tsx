@@ -667,7 +667,7 @@ export function OrderSummary({ config, onAddToCart }: OrderSummaryProps) {
               <button
                 onClick={onAddToCart}
                 className={`
-                  w-full py-4 rounded-xl font-bold text-lg transition-all duration-300
+                  hidden lg:block w-full py-4 rounded-xl font-bold text-lg transition-all duration-300
                   ${
                     isReadyToAdd
                       ? 'bg-gradient-to-r from-pink-500 to-fuchsia-600 hover:from-pink-600 hover:to-fuchsia-700 text-white shadow-lg hover:shadow-xl transform hover:scale-105 add-to-cart-ready'
