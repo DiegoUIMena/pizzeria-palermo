@@ -877,8 +877,11 @@ export function PizzaBuilderWizard() {
           </div>
         </div>
 
-        {/* Sidebar - Resumen del pedido */}
-        <div id="mobile-order-summary" className="lg:col-span-1 scroll-mt-24">
+        {/* Sidebar - Resumen del pedido (en móvil solo visible en el último paso) */}
+        <div
+          id="mobile-order-summary"
+          className={`lg:col-span-1 scroll-mt-24 ${isFinalStep ? 'block' : 'hidden lg:block'}`}
+        >
           <div className="sticky top-8">
             <OrderSummary 
               config={config} 
@@ -905,21 +908,13 @@ export function PizzaBuilderWizard() {
               </span>
             </div>
 
-            {isFinalStep ? (
+            {isFinalStep && (
               <button
                 type="button"
                 onClick={config.type === 'duo' ? handleAddDuoToCart : handleAddToCart}
                 className="flex-1 max-w-[220px] bg-pink-600 hover:bg-pink-700 active:scale-[0.98] text-white font-bold text-sm py-3 px-4 rounded-xl shadow-md transition-all text-center cursor-pointer"
               >
                 Agregar al Carrito
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={scrollToMobileSummary}
-                className="bg-pink-50 hover:bg-pink-100 text-pink-700 border border-pink-200 font-bold text-sm py-2.5 px-4 rounded-xl transition-colors cursor-pointer"
-              >
-                Ver resumen
               </button>
             )}
           </div>
