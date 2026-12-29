@@ -1070,6 +1070,7 @@ export async function consumeInventoryForOrder(
       let gauchitosUnitsProcessed = 0;
       let standaloneSaucesProcessed = 0;
       let standaloneBeveragesProcessed = 0;
+      let customBasePizzasProcessed = 0;
 
       for (const item of flattenedItems) {
         const itemNombreOriginal = item.nombre || "";
@@ -1395,6 +1396,9 @@ export async function consumeInventoryForOrder(
 
           if (hasExplicitIngredients || isCustomPizza) {
             logger.warn(`Using fallback for custom pizza: ${itemNombre}`);
+            if (isCustomPizza) {
+              customBasePizzasProcessed += cantidad;
+            }
             useFallbackConsumption(item, cantidad, consumption);
           } else {
             // Pizza del menú sin receta - ERROR CRÍTICO
@@ -1427,12 +1431,14 @@ export async function consumeInventoryForOrder(
       const hasGauchitosProcessed = gauchitosUnitsProcessed > 0;
       const hasStandaloneSaucesProcessed = standaloneSaucesProcessed > 0;
       const hasStandaloneBeveragesProcessed = standaloneBeveragesProcessed > 0;
+      const hasCustomBasePizzasProcessed = customBasePizzasProcessed > 0;
       if (
         totalItemsConsumed === 0 &&
         !hasRollitosConsumption &&
         !hasGauchitosProcessed &&
         !hasStandaloneSaucesProcessed &&
-        !hasStandaloneBeveragesProcessed
+        !hasStandaloneBeveragesProcessed &&
+        !hasCustomBasePizzasProcessed
       ) {
         logger.error("❌ CRITICAL: No se calculó consumo para ningún ingrediente");
         logger.error("Items recibidos:", JSON.stringify(items, null, 2));
