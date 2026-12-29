@@ -856,16 +856,24 @@ export async function validateInventoryForOrder(
           };
         }
       } else {
-        // ❌ PIZZA NO ENCONTRADA - Intentar fallback solo para items personalizados
+        // ❌ PIZZA NO ENCONTRADA - Intentar fallback para items personalizados
         console.warn(`Pizza no encontrada en menú: ${itemNombre}`);
-        
-        // Solo permitir fallback si el item tiene ingredientes explícitos (pizza personalizada)
-        const hasExplicitIngredients = 
+
+        const isCustomPizza =
+          item.pizzaType === "custom" ||
+          itemNombre.includes("personalizada") ||
+          itemNombre.includes("arma tu pizza") ||
+          itemNombre.includes("pizza armada");
+
+        // Permitir fallback si el item es una pizza personalizada o tiene ingredientes/salsas explícitos
+        const hasExplicitIngredients =
           (item.ingredients && item.ingredients.length > 0) ||
-          (item.premiumIngredients && item.premiumIngredients.length > 0);
-        
-        if (hasExplicitIngredients) {
-          // Pizza personalizada con ingredientes definidos
+          (item.premiumIngredients && item.premiumIngredients.length > 0) ||
+          (item.sauces && item.sauces.length > 0) ||
+          (item.extras && item.extras.length > 0);
+
+        if (hasExplicitIngredients || isCustomPizza) {
+          // Pizza personalizada (con o sin ingredientes adicionales: solo base queso/salsa/orégano)
           useFallback(item, cantidad, required);
         } else {
           // Pizza del menú sin receta - RECHAZAR
@@ -1371,13 +1379,21 @@ export async function consumeInventoryForOrder(
         } else {
           // ❌ PIZZA NO ENCONTRADA
           logger.error(`❌ CRITICAL: Pizza no encontrada en menú: ${itemNombre}`);
-          
-          // Solo permitir fallback si tiene ingredientes explícitos (pizza personalizada)
-          const hasExplicitIngredients = 
+
+          const isCustomPizza =
+            item.pizzaType === "custom" ||
+            itemNombre.includes("personalizada") ||
+            itemNombre.includes("arma tu pizza") ||
+            itemNombre.includes("pizza armada");
+
+          // Permitir fallback si es pizza personalizada o tiene ingredientes/salsas explícitos
+          const hasExplicitIngredients =
             (item.ingredients && item.ingredients.length > 0) ||
-            (item.premiumIngredients && item.premiumIngredients.length > 0);
-          
-          if (hasExplicitIngredients) {
+            (item.premiumIngredients && item.premiumIngredients.length > 0) ||
+            (item.sauces && item.sauces.length > 0) ||
+            (item.extras && item.extras.length > 0);
+
+          if (hasExplicitIngredients || isCustomPizza) {
             logger.warn(`Using fallback for custom pizza: ${itemNombre}`);
             useFallbackConsumption(item, cantidad, consumption);
           } else {

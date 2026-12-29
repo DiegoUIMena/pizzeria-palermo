@@ -1,6 +1,6 @@
 import * as crypto from 'crypto';
 import * as logger from 'firebase-functions/logger';
-import { MercadoPagoConfig, Order, Preference } from 'mercadopago';
+import { MercadoPagoConfig, Order, Payment, Preference } from 'mercadopago';
 import { PaymentProvider, PaymentResponse, VerifyPaymentResponse, WebhookValidationResult } from './types';
 import { PaymentProviderType, PaymentStatus } from '../../types/orders';
 
@@ -168,6 +168,13 @@ export class MercadoPagoProvider implements PaymentProvider {
     const preference = new Preference(client);
     const isHttpsReturn = input.returnUrl.startsWith('https://');
 
+    const webhookBase = String(process.env.MP_WEBHOOK_URL || '').trim();
+    const notificationUrl = webhookBase.startsWith('https://')
+      ? webhookBase.includes('source_news=')
+        ? webhookBase
+        : `${webhookBase}${webhookBase.includes('?') ? '&' : '?'}source_news=webhooks`
+      : undefined;
+
     const response = await preference.create({
       body: {
         items: [
@@ -181,6 +188,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         ],
         external_reference: input.orderId,
         ...(input.payerEmail ? { payer: { email: input.payerEmail } } : {}),
+        ...(notificationUrl ? { notification_url: notificationUrl } : {}),
         back_urls: {
           success: input.returnUrl,
           failure: input.returnUrl,
@@ -399,6 +407,31 @@ export class MercadoPagoProvider implements PaymentProvider {
   }
 
   /**
+   * Consulta el estado real de un pago clásico directamente en GET /v1/payments/{id}
+   * Usado para pagos con Dinero en cuenta (Wallet / Checkout Pro / Preferences).
+   */
+  public async verifyClassicPayment(paymentId: string): Promise<VerifyPaymentResponse> {
+    logger.info('MercadoPagoProvider.verifyClassicPayment (Payments API): Consultando pago en API MP', {
+      paymentId,
+    });
+
+    const client = this.getClient();
+    const paymentClient = new Payment(client);
+    const response: any = await paymentClient.get({ id: paymentId });
+
+    const paymentStatus = String(response?.status || 'unknown');
+    const isApproved = paymentStatus === 'approved';
+
+    return {
+      success: isApproved,
+      providerStatus: paymentStatus,
+      amount: Number(response?.transaction_amount || 0),
+      providerPaymentId: String(response?.id || paymentId),
+      rawResponse: response as Record<string, unknown>,
+    };
+  }
+
+  /**
    * Valida la firma HMAC-SHA256 oficial (x-signature) de un Webhook de Mercado Pago
    * Documentación oficial: manifest = "id:[data.id];request-id:[x-request-id];ts:[ts];"
    */
@@ -483,28 +516,43 @@ export class MercadoPagoProvider implements PaymentProvider {
       };
     }
 
-    const topic = String(query?.type || payload?.type || payload?.topic || '');
-    if (topic !== 'order') {
-      logger.info('MercadoPagoProvider.validateWebhook: Tópico ignorado (esperando "order")', { topic });
+    const topic = String(query?.type || payload?.type || payload?.topic || '').toLowerCase();
+
+    if (topic === 'order') {
+      // Consultar GET /v1/orders/{id} como fuente de verdad (Orders API / Tarjetas)
+      const verified = await this.verifyPayment(dataId);
+      const externalRef = String((verified.rawResponse as any)?.external_reference || '');
+
       return {
         isValid: true,
-        providerPaymentId: dataId,
-        orderId: '',
-        status: 'pending',
-        rawEvent: payload,
+        providerPaymentId: verified.providerPaymentId,
+        orderId: externalRef,
+        status: mapMercadoPagoStatus(verified.providerStatus),
+        rawEvent: verified.rawResponse,
       };
     }
 
-    // Consultar GET /v1/orders/{id} como fuente de verdad
-    const verified = await this.verifyPayment(dataId);
-    const externalRef = String((verified.rawResponse as any)?.external_reference || '');
+    if (topic === 'payment') {
+      // Consultar GET /v1/payments/{id} como fuente de verdad (Wallet / Dinero en cuenta)
+      const verified = await this.verifyClassicPayment(dataId);
+      const externalRef = String((verified.rawResponse as any)?.external_reference || '');
 
+      return {
+        isValid: true,
+        providerPaymentId: verified.providerPaymentId,
+        orderId: externalRef,
+        status: mapMercadoPagoStatus(verified.providerStatus),
+        rawEvent: verified.rawResponse,
+      };
+    }
+
+    logger.info('MercadoPagoProvider.validateWebhook: Tópico ignorado (esperando "order" o "payment")', { topic });
     return {
       isValid: true,
-      providerPaymentId: verified.providerPaymentId,
-      orderId: externalRef,
-      status: mapMercadoPagoStatus(verified.providerStatus),
-      rawEvent: verified.rawResponse,
+      providerPaymentId: dataId,
+      orderId: '',
+      status: 'pending',
+      rawEvent: payload,
     };
   }
 
