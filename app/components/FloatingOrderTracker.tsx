@@ -23,6 +23,43 @@ export default function FloatingOrderTracker() {
   const [playedSound, setPlayedSound] = useState<Set<string>>(new Set())
   const [isRegisteredTracking, setIsRegisteredTracking] = useState(false)
   const [needUnlock, setNeedUnlock] = useState(false)
+  const [chatbotPos, setChatbotPos] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
+  const bubbleRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const loadFromStorage = () => {
+      try {
+        const saved = localStorage.getItem('chatbot_fab_pos')
+        if (saved) {
+          const parsed = JSON.parse(saved)
+          if (typeof parsed?.x === 'number' && typeof parsed?.y === 'number') {
+            const size = window.innerWidth >= 768 ? 80 : 56
+            setChatbotPos({ x: parsed.x, y: parsed.y, width: size, height: size })
+          }
+        }
+      } catch {
+        // Ignorar errores de almacenamiento
+      }
+    }
+
+    loadFromStorage()
+
+    const handleMoved = (e: Event) => {
+      const detail = (e as CustomEvent).detail
+      if (detail && typeof detail.x === 'number' && typeof detail.y === 'number') {
+        setChatbotPos(detail)
+      } else {
+        setChatbotPos(null)
+      }
+    }
+
+    window.addEventListener('chatbot-fab-moved', handleMoved)
+    window.addEventListener('resize', loadFromStorage)
+    return () => {
+      window.removeEventListener('chatbot-fab-moved', handleMoved)
+      window.removeEventListener('resize', loadFromStorage)
+    }
+  }, [])
 
   const audioUnlockedRef = useRef(false)
   const isAdminRoute = pathname?.startsWith('/admin')
@@ -300,8 +337,34 @@ export default function FloatingOrderTracker() {
     return buildGuestTrackingUrl(trackingSession.orderId, trackingSession.accessToken)
   }
 
+  const bubbleLayout = (() => {
+    if (!chatbotPos || typeof window === 'undefined') return null
+    const margin = 12
+    const bubbleWidth = bubbleRef.current?.offsetWidth || 235
+    const bubbleHeight = bubbleRef.current?.offsetHeight || 68
+    const fabCenterX = chatbotPos.x + chatbotPos.width / 2
+    const placeBelow = chatbotPos.y < bubbleHeight + 24
+
+    const rawLeft = fabCenterX - bubbleWidth / 2
+    const left = Math.min(Math.max(margin, rawLeft), Math.max(margin, window.innerWidth - bubbleWidth - margin))
+    const top = placeBelow
+      ? Math.min(chatbotPos.y + chatbotPos.height + 12, window.innerHeight - bubbleHeight - margin)
+      : Math.max(margin, chatbotPos.y - bubbleHeight - 12)
+
+    const arrowLeft = Math.min(Math.max(16, fabCenterX - left - 8), bubbleWidth - 28)
+    return { left, top, placeBelow, arrowLeft }
+  })()
+
   return (
-    <div className={`fixed right-6 bottom-24 md:bottom-32 z-40 transition-all duration-500 ease-in-out ${isReady ? '' : 'animate-in slide-in-from-bottom-8'}`}>
+    <div
+      ref={bubbleRef}
+      style={bubbleLayout ? { left: `${bubbleLayout.left}px`, top: `${bubbleLayout.top}px` } : undefined}
+      className={
+        bubbleLayout
+          ? `fixed z-40 ${isReady ? '' : 'animate-in fade-in duration-300'}`
+          : `fixed right-6 bottom-24 md:bottom-32 z-40 transition-all duration-500 ease-in-out ${isReady ? '' : 'animate-in slide-in-from-bottom-8'}`
+      }
+    >
       <Link href={getTrackingLink()}>
         <div className={`relative flex items-center gap-3 p-3 rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.15)] border cursor-pointer hover:scale-105 transition-all duration-300 ${isReady ? 'bg-green-100 border-green-400' : 'bg-white border-pink-300 hover:border-pink-500'}`}>
           <div className={`flex items-center justify-center w-10 h-10 rounded-full ${isReady ? 'bg-green-200' : 'bg-pink-100'}`}>
@@ -316,8 +379,15 @@ export default function FloatingOrderTracker() {
             </p>
           </div>
           
-          {/* Pequeño triángulo apuntando hacia abajo (efecto globo de diálogo hacia el chatbot) */}
-          <div className={`absolute -bottom-2 right-4 md:right-8 w-4 h-4 transform rotate-45 border-b border-r ${isReady ? 'bg-green-100 border-green-400' : 'bg-white border-pink-300'}`}></div>
+          {/* Pequeño triángulo apuntando hacia el chatbot (arriba o abajo según su ubicación) */}
+          <div
+            style={bubbleLayout ? { left: `${bubbleLayout.arrowLeft}px` } : undefined}
+            className={`absolute w-4 h-4 transform rotate-45 ${
+              bubbleLayout?.placeBelow
+                ? '-top-2 border-t border-l'
+                : `-bottom-2 border-b border-r ${bubbleLayout ? '' : 'right-4 md:right-8'}`
+            } ${isReady ? 'bg-green-100 border-green-400' : 'bg-white border-pink-300'}`}
+          ></div>
         </div>
       </Link>
     </div>

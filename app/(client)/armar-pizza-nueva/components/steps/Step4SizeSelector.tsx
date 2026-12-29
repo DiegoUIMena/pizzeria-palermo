@@ -101,7 +101,7 @@ export function Step4SizeSelector({
         <SizeCard
           size="mediana"
           title="Mediana"
-          slices="8 Porciones"
+          slices="32 cm Ø"
           icon={<Image src="/iconos/pizza-entera.svg" alt="Mediana" width={80} height={80} className="mx-auto" />}
           subtitle="Ideal para 2-3 personas"
           selected={selected === 'mediana'}
@@ -116,7 +116,7 @@ export function Step4SizeSelector({
         <SizeCard
           size="familiar"
           title="Familiar"
-          slices="8 Porciones"
+          slices="38 cm Ø"
           icon={<Image src="/iconos/pizza-entera.svg" alt="Familiar" width={112} height={112} className="mx-auto" />}
           subtitle="Ideal para 4-6 personas"
           popular

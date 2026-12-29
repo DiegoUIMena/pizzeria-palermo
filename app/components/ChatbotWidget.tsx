@@ -31,6 +31,138 @@ export function ChatbotWidget() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fabRef = useRef<HTMLButtonElement>(null)
+
+  // Posición arrastrable del botón flotante (null = posición por defecto bottom-6 right-6)
+  const [fabPos, setFabPos] = useState<{ x: number; y: number } | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const dragStateRef = useRef<{
+    pointerId: number | null
+    startX: number
+    startY: number
+    originX: number
+    originY: number
+    moved: boolean
+  }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    moved: false,
+  })
+
+  const clampFabPosition = (x: number, y: number) => {
+    const margin = 12
+    const rect = fabRef.current?.getBoundingClientRect()
+    const width = rect?.width || 64
+    const height = rect?.height || 64
+    const maxX = Math.max(margin, window.innerWidth - width - margin)
+    const maxY = Math.max(margin, window.innerHeight - height - margin)
+    return {
+      x: Math.min(Math.max(margin, x), maxX),
+      y: Math.min(Math.max(margin, y), maxY),
+    }
+  }
+
+  const emitFabPosition = (pos: { x: number; y: number } | null) => {
+    if (typeof window === 'undefined') return
+    const rect = fabRef.current?.getBoundingClientRect()
+    const detail = pos
+      ? {
+          x: pos.x,
+          y: pos.y,
+          width: rect?.width || (window.innerWidth >= 768 ? 80 : 56),
+          height: rect?.height || (window.innerWidth >= 768 ? 80 : 56),
+        }
+      : null
+    window.dispatchEvent(new CustomEvent('chatbot-fab-moved', { detail }))
+  }
+
+  // Cargar posición guardada y mantenerla dentro del viewport al redimensionar
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('chatbot_fab_pos')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (typeof parsed?.x === 'number' && typeof parsed?.y === 'number') {
+          const clamped = clampFabPosition(parsed.x, parsed.y)
+          setFabPos(clamped)
+          emitFabPosition(clamped)
+        }
+      }
+    } catch {
+      // Ignorar si localStorage no tiene posición válida
+    }
+
+    const handleResize = () => {
+      setFabPos((prev) => {
+        const next = prev ? clampFabPosition(prev.x, prev.y) : null
+        emitFabPosition(next)
+        return next
+      })
+    }
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
+
+  const handleFabPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    const rect = e.currentTarget.getBoundingClientRect()
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      moved: false,
+    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  const handleFabPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const state = dragStateRef.current
+    if (state.pointerId !== e.pointerId) return
+
+    const dx = e.clientX - state.startX
+    const dy = e.clientY - state.startY
+
+    if (!state.moved && Math.hypot(dx, dy) < 6) return
+
+    state.moved = true
+    setIsDragging(true)
+    const nextPos = clampFabPosition(state.originX + dx, state.originY + dy)
+    setFabPos(nextPos)
+    emitFabPosition(nextPos)
+  }
+
+  const handleFabPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const state = dragStateRef.current
+    if (state.pointerId !== e.pointerId) return
+
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+
+    const wasMoved = state.moved
+    dragStateRef.current.pointerId = null
+    setIsDragging(false)
+
+    if (wasMoved) {
+      setFabPos((current) => {
+        if (current) {
+          try {
+            localStorage.setItem('chatbot_fab_pos', JSON.stringify(current))
+          } catch {
+            // Ignorar errores de almacenamiento
+          }
+        }
+        return current
+      })
+    } else {
+      setIsOpen(true)
+    }
+  }
 
   // Control de montaje y animación orgánica de apertura/cierre
   useEffect(() => {
@@ -208,8 +340,11 @@ export function ChatbotWidget() {
   }, [isOpen])
 
   return (
-    <div className="fixed bottom-6 right-6 z-50">
-      {/* Botón flotante con animación sutil y destacada */}
+    <div
+      className={fabPos ? 'fixed z-50' : 'fixed bottom-6 right-6 z-50'}
+      style={fabPos ? { left: `${fabPos.x}px`, top: `${fabPos.y}px` } : undefined}
+    >
+      {/* Botón flotante arrastrable (mouse y táctil) */}
       <div
         className={`chatbot-fab-wrapper ${
           isOpen
@@ -218,14 +353,22 @@ export function ChatbotWidget() {
         }`}
       >
         <button
+          ref={fabRef}
           type="button"
-          onClick={() => setIsOpen(true)}
-          aria-label="Abrir asistente virtual"
-          className="chatbot-fab-btn relative w-14 h-14 md:w-20 md:h-20 rounded-full bg-pink-500 text-white p-0 overflow-hidden focus:outline-none"
+          onPointerDown={handleFabPointerDown}
+          onPointerMove={handleFabPointerMove}
+          onPointerUp={handleFabPointerUp}
+          onPointerCancel={handleFabPointerUp}
+          aria-label="Abrir o mover asistente virtual"
+          title="Haz clic para abrir o arrastra para mover"
+          className={`chatbot-fab-btn relative w-14 h-14 md:w-20 md:h-20 rounded-full bg-pink-500 text-white p-0 overflow-hidden focus:outline-none touch-none select-none ${
+            isDragging ? 'cursor-grabbing scale-105' : 'cursor-grab'
+          }`}
         >
           <img
             src="/iconos/chatbot_pink.webp"
             alt="Chat"
+            draggable={false}
             className="w-full h-full object-cover select-none pointer-events-none"
           />
         </button>

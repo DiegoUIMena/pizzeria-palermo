@@ -34,7 +34,7 @@ export function Step2BaseSelector({ selected, onSelect, onBack }: Step2BaseSelec
         <BaseOptionCard
           type="custom"
           title="Personalizada"
-          description="Crea tu pizza desde cero con masa, salsa, queso y orégano"
+          description="La Pizza Base incluye: Masa + Salsa de Tomate + Queso"
           icon="⭐"
           features={['100% a tu medida', 'Elige cada ingrediente', 'Total libertad']}
           selected={selected === 'custom'}
@@ -92,7 +92,13 @@ function BaseOptionCard({
 
       {/* Título y descripción */}
       <h3 className="text-2xl font-bold text-gray-900 mb-2">{title}</h3>
-      <p className="text-gray-600 mb-4">{description}</p>
+      {type === 'custom' ? (
+        <p className="text-pink-700 bg-pink-50 border border-pink-200 rounded-xl px-3 py-2 font-semibold text-sm mb-4">
+          {description}
+        </p>
+      ) : (
+        <p className="text-gray-600 mb-4">{description}</p>
+      )}
 
       {/* Features */}
       <ul className="space-y-2">

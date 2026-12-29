@@ -297,14 +297,14 @@ export default function ComandaModal({ open, onOpenChange, pedido }: ComandaModa
                 const displayName = formatComandaItemName(item.nombre, isDuo)
 
                 if (isDuo) {
-                  detalles.push(formatComandaHalfLabel(1, item.half1?.variety || item.pizza1))
+                  detalles.push(formatComandaHalfLabel(1, item.half1?.variety || item.pizza1, half1Extras.length > 0))
                   if (half1Extras.length) {
                     half1Extras.forEach((ex: string) => detalles.push(`+ ${ex}`))
                   }
                   formatComandaHalfAdjustments(item.half1).forEach((adj) => detalles.push(adj))
 
                   detalles.push('\u00A0')
-                  detalles.push(formatComandaHalfLabel(2, item.half2?.variety || item.pizza2))
+                  detalles.push(formatComandaHalfLabel(2, item.half2?.variety || item.pizza2, half2Extras.length > 0))
                   if (half2Extras.length) {
                     half2Extras.forEach((ex: string) => detalles.push(`+ ${ex}`))
                   }

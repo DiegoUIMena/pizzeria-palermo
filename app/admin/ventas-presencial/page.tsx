@@ -1165,8 +1165,8 @@ export default function PresentialSalesPage() {
         ...formatIngredientsList(rawExtraPremium).map((i: string) => `+ ${i} (P)`)
       ]
 
-      const half1Label = formatComandaHalfLabel(1, it.half1?.variety || it.pizza1)
-      const half2Label = formatComandaHalfLabel(2, it.half2?.variety || it.pizza2)
+      const half1Label = formatComandaHalfLabel(1, it.half1?.variety || it.pizza1, half1Extras.length > 0)
+      const half2Label = formatComandaHalfLabel(2, it.half2?.variety || it.pizza2, half2Extras.length > 0)
 
       const detailsArray = isDuo ? [
         it.sinOregano ? '(sin oregano)' : null,

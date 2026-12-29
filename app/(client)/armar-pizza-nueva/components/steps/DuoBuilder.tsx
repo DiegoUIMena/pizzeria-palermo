@@ -491,9 +491,7 @@ export function DuoBuilder({ config, onUpdate, onBack, half, onNext }: DuoBuilde
                     />
                   </div>
                 </button>
-              ) : (
-                <h3 className="font-bold text-gray-900 mb-3">Ingredientes adicionales</h3>
-              )}
+              ) : null}
 
               <div
                 className={`grid transition-all duration-300 ease-in-out ${

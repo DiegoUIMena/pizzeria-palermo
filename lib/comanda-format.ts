@@ -27,13 +27,18 @@ export function formatComandaItemName(rawName?: string | null, isDuo?: boolean):
 
 /**
  * Formatea el encabezado de cada mitad de una Pizza DUO en la comanda impresa.
- * - Mitad personalizada o sin variedad -> "Mitad 1:" / "Mitad 2:"
+ * - Mitad personalizada con ingredientes extras -> "Mitad 1:" / "Mitad 2:"
+ * - Mitad personalizada solo base (sin ingredientes extras) -> "Mitad 1: Personalizada Base" / "Mitad 2: Personalizada Base"
  * - Mitad del menú -> "Mitad 1: <Variedad>" / "Mitad 2: <Variedad>"
  */
-export function formatComandaHalfLabel(halfIndex: 1 | 2, rawVariety?: string | null): string {
+export function formatComandaHalfLabel(
+  halfIndex: 1 | 2,
+  rawVariety?: string | null,
+  hasExtras = true
+): string {
   const cleaned = stripSizeSuffix(String(rawVariety || ''))
   if (!cleaned || PERSONALIZED_NAME_REGEX.test(cleaned)) {
-    return `Mitad ${halfIndex}:`
+    return hasExtras ? `Mitad ${halfIndex}:` : `Mitad ${halfIndex}: Personalizada Base`
   }
   return `Mitad ${halfIndex}: ${cleaned}`
 }

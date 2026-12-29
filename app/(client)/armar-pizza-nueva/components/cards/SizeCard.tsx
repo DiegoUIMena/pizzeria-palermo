@@ -59,8 +59,8 @@ export function SizeCard({
       {/* Título */}
       <h3 className="text-2xl font-bold text-gray-900 mb-2">{title}</h3>
 
-      {/* Porciones */}
-      <p className="text-pink-600 font-semibold mb-3">{slices}</p>
+      {/* Diámetro / tamaño */}
+      <p className="text-pink-600 text-2xl font-extrabold mb-3">{slices}</p>
 
       {/* Subtítulo */}
       <p className="text-gray-600 text-sm">{subtitle}</p>
