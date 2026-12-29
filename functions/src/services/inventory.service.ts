@@ -1312,6 +1312,7 @@ export async function consumeInventoryForOrder(
             logger.info(`   📊 Consumption DESPUÉS de procesar extras:`, consumption);
           } else {
             logger.info(`   ℹ️ Sin ingredientes extras adicionales`);
+            customBasePizzasProcessed += cantidad;
           }
           
           logger.info(`✅ Pizza ${item.pizzaType} procesada completa (base + extras)`);
